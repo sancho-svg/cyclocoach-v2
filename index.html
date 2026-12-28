@@ -282,7 +282,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 47</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 48</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1000,5 +1000,39 @@ $('coach').addEventListener('click',e=>{const k=e.target.dataset?.rp,s=attente;i
 const coachS=coach;
 coach=()=>{coachS();montrer()};
 window.indexedDB&&carte();
+</script>
+<style>
+#ride #panel{max-height:66%}#ride #panel #r-target,#ride #panel #r-cad{display:none}
+#r-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}#r-tiles div{background:#13211b;border-radius:14px;padding:4px;color:#9fb5ab;font-size:.8rem}#r-tiles b{display:block;color:#fff;font-size:10vw;line-height:1.1;font-weight:900}
+#r-tiles .main{grid-column:1/3}#r-tiles .main b{font-size:19vw;line-height:1}
+#ride #panel #r-order.effort{background:#d9651a;border-radius:14px;padding:6px}
+#ride #r-prof svg.tranches{max-height:80px}
+.partir{display:block;width:100%;margin-top:12px;background:#7ee0b4;color:#08140f;border:0;border-radius:16px;padding:16px;font-size:1.3rem;font-weight:800}
+</style>
+<script>
+/* v48 : départ unique puis tout automatique ; écran de sortie à grandes valeurs */
+const open11=openRide;
+openRide=async f=>{const p=open11(f);if(R){$('r-ok')?.remove();
+  $('r-order').insertAdjacentHTML('beforebegin','<div id="r-tiles"><div class="main"><span id="v-lab">CADENCE</span><b id="v-cad">–</b></div><div>CARDIO<b id="v-hr">–</b></div><div>PENTE<b id="v-pente">–</b></div></div>');
+  if(R.seanceBloc){$('go').textContent=formeOk()===null?'▶ Démarrer (je suis en forme)':'▶ Démarrer';if($('r-bloc'))$('r-bloc').hidden=true}layout()}await p};
+/* le départ vaut « forme bonne » si la forme n’a pas été remplie */
+$('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!R||b?.id!=='go'||!R.seanceBloc)return;
+ if(formeOk()===null){(plan.forme??={})[iso(new Date())]={som:0,jam:0,mal:0};savePlan()}
+ const non=!formeOk()?'forme insuffisante':fatigue();if(non){const t='Pas d’effort intense aujourd’hui : '+non+'.';R.note=t;R.noteAt=Date.now();setTimeout(()=>{if(R?.voice)synth(t)},2500)}});
+const tick6=tick;
+tick=function(){const av=R?.bloc?.phase;tick6();if(!R?.t0)return;
+ const now=Date.now(),cad=now-sensors.cadAt<3500?sensors.cad:null,hr=now-sensors.hrAt<5000?sensors.hr:null,cible=$('r-target').textContent,b=R.bloc;
+ /* annonce de récupération pour les séances dont le message de fin ne la dit pas */
+ if(av==='effort'&&b?.phase==='recup'&&b.kind!=='fraction')setTimeout(()=>{if(R?.voice&&R.bloc)synth('Récupération.')},2500);
+ if($('r-bloc'))$('r-bloc').hidden=!b;
+ $('v-lab').textContent=b?.phase==='effort'&&!MODELES[b.kind].cad?`CADENCE · EFFORT ${MODELES[b.kind].rpe}/10`:`CADENCE · cible ${cible}`;
+ $('v-cad').textContent=cad??'–';$('v-cad').style.color=$('r-target').style.color;
+ $('v-hr').textContent=hr??'–';const g=R.last!==null||R.track.length>3?Math.round(pente()):null;$('v-pente').textContent=g===null?'–':(g||0)+' %';
+ $('r-order').classList.toggle('effort',b?.phase==='effort')};
+const coach15=coach;
+coach=()=>{coach15();const s=sessions()?.[0],h=$('coach').querySelector('.hero');if(!s?.km||!h)return;
+ h.insertAdjacentHTML('beforeend',`<p>Semaine ${semaine(s.d)%4+1}/4${s.blocs?` · ${MODELES[s.blocs.kind].but}`:''}</p><button class="partir" data-partir="${s.key}">▶ Partir</button>`)};
+$('coach').addEventListener('click',e=>{const k=e.target.dataset?.partir;if(!k)return;if(ROUTES[k]){choisi=k;openRide()}else openRide(true)});
+coach();render();
 </script>
 </body></html>

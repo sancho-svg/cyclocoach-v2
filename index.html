@@ -282,7 +282,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 44</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 45</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -446,7 +446,7 @@ openRide=async function(free){
  const st=stats(rides.filter(r=>!r.indoor&&r.dist>=100&&r.start>Date.now()/1000-90*86400));
  const cad=saved?saved.cad:autoGrid(st).map(c=>`${c-3}-${c+3}`);
  const desc=Math.round(Math.min(92,Math.max(60,isFinite(st.c[0].cad)?st.c[0].cad:85)));
- R={route:saved||{name:'Sortie libre',cad,hr:140,pts:[]},desc:`${desc-3}-${desc+3}`,voice:true,last:null,t0:0,said:'',saidAt:0,drink:20,eat:60,track:[],dist:0,done:new Set()};
+ R={route:saved?{...saved}:{name:'Sortie libre',cad,hr:140,pts:[]},desc:`${desc-3}-${desc+3}`,voice:true,last:null,t0:0,said:'',saidAt:0,drink:20,eat:60,track:[],dist:0,done:new Set()};
  R.turns=turns(R.route.pts);
  $('ride').innerHTML=`<div id="r-top"><button id="bcad"></button><button id="bhr"></button></div><div id="map"></div><div id="panel"><div id="r-turn"></div><div id="r-target">–</div><div id="r-order">Prêt</div><div id="r-cad"></div><div id="r-info"></div><p id="r-alert" role="alert"></p>
  <div><button id="go" class="p">▶ Démarrer</button> <button id="end" hidden class="p">⏹ Terminer et enregistrer</button> <button id="quit">Quitter</button></div><p><select id="voix"><option value="">Voix automatique</option>${frVoices().map(v=>`<option${v.name===VOIX?' selected':''}>${esc(v.name)}</option>`).join('')}</select> <button id="voice">Son : oui</button></p></div>`;
@@ -470,7 +470,7 @@ tick=function(){if(!R||!R.t0)return;const now=Date.now(),min=(now-R.t0)/6e4,r=R.
   turn=`${t.d>0?'↱':'↰'} ${m<1000?Math.round(m/10)*10+' m':fr(m/1000,1)+' km'}`;
   const dire=k=>{if(!R.done.has(k+t.i)){R.done.add(k+t.i);parle(`À ${cote} dans ${k==='b'?10:Math.round(m/10)*10} m`)}};
   if(m<=35)dire('b');else if(m<=150&&m>60)dire('a')}
- if(!free&&have&&t){const m=r[t.i][3]-r[R.last][3];if(m<300){turn=`${t.d>0?'↱ À droite':'↰ À gauche'} dans ${Math.round(m/10)*10} m`;if(m<120&&!R.done.has(t.i)){R.done.add(t.i);parle(turn.slice(2))}}}
+ if(!free&&have&&t){const m=r[t.i][3]-r[R.last][3];if(m<300){turn=`${t.d>0?'↱ À droite':'↰ À gauche'} dans ${Math.round(m/10)*10} m`;}}
  const etat=!range||!cad?0:cad<lo?-1:cad>hi?1:0;if(etat!==R.etat){R.etat=etat;R.depuis=now}
  if(etat&&now-R.depuis>=30000&&now-(R.dit||0)>=120000){R.dit=now;R.corrige=true;parle(`Cible ${lo} à ${hi}. ${etat<0?'Accélère':'Ralentis'}`)}
  else if(!etat&&cad&&R.corrige&&now-R.depuis>=10000){R.corrige=false;parle(`Cible ${lo} à ${hi}. Bien`)}
@@ -514,6 +514,7 @@ parle=t=>{if(!VH){synth(t);return}
  else if(t==='Hors parcours')play('hors-parcours');
  else if(t==='Parcours retrouvé')play('retour');
  else if(t==='Pense à boire')play('hydratation');
+ else if(R?.voice&&(t==='Pense à manger'||t.startsWith('Cardio')))synth(t);
  if(R&&/Pense/.test(t)){R.note=t;R.noteAt=Date.now()}};
 const pos0=position;
 position=p=>{const was=R?.off;pos0(p);if(R&&was!==undefined&&was!==R.off)parle(R.off?'Hors parcours':'Parcours retrouvé')};

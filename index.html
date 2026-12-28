@@ -282,7 +282,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 48</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 49</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1034,5 +1034,35 @@ coach=()=>{coach15();const s=sessions()?.[0],h=$('coach').querySelector('.hero')
  h.insertAdjacentHTML('beforeend',`<p>Semaine ${semaine(s.d)%4+1}/4${s.blocs?` · ${MODELES[s.blocs.kind].but}`:''}</p><button class="partir" data-partir="${s.key}">▶ Partir</button>`)};
 $('coach').addEventListener('click',e=>{const k=e.target.dataset?.partir;if(!k)return;if(ROUTES[k]){choisi=k;openRide()}else openRide(true)});
 coach();render();
+</script>
+<style>
+#r-seance{border-radius:14px;padding:6px;margin:4px 0;background:#13211b}#r-seance.effort{background:#d9651a}#r-seance.recup{background:#1d6fb0}
+#r-seance .seg{font-size:1rem;font-weight:800;letter-spacing:.05em}#r-seance .chrono{font-size:17vw;font-weight:900;line-height:1}#r-seance .next{font-size:.95rem;opacity:.9}
+#r-seance .frise{display:flex;gap:2px;align-items:flex-end;height:30px;margin-top:5px;position:relative}#r-seance .frise i{display:block;border-radius:3px 3px 0 0;min-width:2px}#r-seance .frise u{position:absolute;top:-3px;bottom:0;width:3px;background:#fff}
+#panel.guide #r-prof{display:none}#ride #r-tools button{padding:4px 10px;margin:0;font-size:.9rem}#panel.guide #r-tiles .main b{font-size:13vw}#panel.guide #r-tiles b{font-size:8vw}
+</style>
+<script>
+/* v49 : déroulé de séance à l'écran (segment, chrono, suite, frise) et bips avant chaque changement */
+let audio=null;
+function bip(f){if(!R?.voice||!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.5;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.18)}
+$('ride').addEventListener('click',e=>{if(e.target.closest('button')?.id!=='go')return;try{audio??=new(window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(x){}});
+function deroule(q){const S=[{t:'e',d:900}];for(let i=1;i<=q.n;i++){S.push({t:'f',d:q.on,i});if(i<q.n)S.push({t:'r',d:q.off,i})}S.push({t:'c',d:600});return S}
+const HAUT={e:45,f:100,r:30,c:35},COUL={e:'#5fbf7a',f:'#ff9f43',r:'#5aa9e6',c:'#5fbf7a'};
+const tick7=tick;
+tick=function(){tick7();if(!R?.t0)return;const now=Date.now(),b=R.bloc;
+ if(b)R.deroule={kind:b.kind,n:b.n,on:b.on,off:b.off};else if(R.seanceBloc&&!R.autoFait&&formeOk()&&!fatigue())R.deroule=R.seanceBloc;
+ const q=R.deroule;if(!q)return;const M=MODELES[q.kind],S=deroule(q);
+ let el=$('r-seance');if(!el){$('r-order').insertAdjacentHTML('beforebegin','<div id="r-seance"></div>');el=$('r-seance');$('panel').classList.add('guide');setTimeout(layout,0)}
+ let k,reste,titre,cls='',suite,fait;
+ if(b){const eff=S.findIndex(x=>x.t==='f'&&x.i===b.i),s=Math.max(0,Math.ceil((b.fin-now)/1000));
+  if(b.phase==='recup'){k=eff+1;reste=s;titre=`RÉCUPÉRATION ${b.i}/${b.n}`;cls='recup';fait=S[k].d-s}
+  else{k=eff;cls=b.phase==='effort'?'effort':'';titre=b.phase==='effort'?`${M.nom.toUpperCase()} ${b.i}/${b.n} · ${M.rpe}/10`:b.phase==='pret'?'PRÊT…':'EN ATTENTE';reste=b.phase==='attente'?b.on:s;fait=b.phase==='effort'?b.on-s:0}
+  const n=S[k+1];suite=b.phase==='attente'?($('r-order').textContent.split(': ')[1]||'dès que la route le permet'):b.phase==='pret'?`${fr(b.on/60,b.on%60?1:0)} min d’effort`:n.t==='r'?`Ensuite : récupération ${mmss(n.d)}`:n.t==='f'?`Ensuite : effort ${mmss(n.d)}`:'Ensuite : retour au calme';
+  if(b.phase!=='attente'&&s>=1&&s<=3&&R.bipe!==b.phase+b.i+s){R.bipe=b.phase+b.i+s;bip(s===1?1200:880)}}
+ else if(!R.autoFait){k=0;fait=Math.min(900,(now-R.t0)/1000);reste=Math.ceil(900-fait);titre='ÉCHAUFFEMENT';suite=`Ensuite : ${q.n} × ${fr(q.on/60,q.on%60?1:0)} min`}
+ else{k=S.length-1;R.calme??=now;fait=Math.min(600,(now-R.calme)/1000);reste=null;titre=R.seanceBloc?'BLOC ARRÊTÉ':'RETOUR AU CALME';suite='Roule souplement'}
+ const tot=sum(S,x=>x.d),pos=(sum(S.slice(0,k),x=>x.d)+Math.max(0,fait))/tot*100;
+ el.className=cls;el.innerHTML=`<div class="seg">${titre}</div>${reste===null?'':`<div class="chrono">${mmss(Math.max(0,reste))}</div>`}<div class="next">${esc(suite)}</div><div class="frise">${S.map(x=>`<i style="flex:${x.d};height:${HAUT[x.t]}%;background:${COUL[x.t]};${cls==='effort'?'outline:1px solid #fff6':''}"></i>`).join('')}<u style="left:${pos}%"></u></div>`;
+ $('r-order').hidden=!R.off};
 </script>
 </body></html>

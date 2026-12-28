@@ -282,7 +282,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 45</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 46</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -360,43 +360,13 @@ function gradeAt(r,i){let j=i;while(j<r.length-1&&r[j][3]-r[i][3]<100)j++;let k=
 function saveRoute(s,g){try{localStorage.setItem('cyclocoach_route',JSON.stringify({key:s.key,name:s.name,cad:s.cad,hr:HRMAX[s.type],pts:thin(g.pts)}))}catch(e){$('msg').textContent='Parcours trop grand pour être gardé.'}}
 let getRoute=()=>{try{return JSON.parse(localStorage.getItem('cyclocoach_route'))}catch(e){return null}};
 let R=null;
-const say=t=>{if(R&&R.voice&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';speechSynthesis.speak(u)}};
 const sensors={hr:null,cad:null,hrAt:0,cadAt:0,crank:null};
 function onHr(e){const v=e.target.value;sensors.hr=v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1);sensors.hrAt=Date.now()}
 function onCsc(e){const v=e.target.value,f=v.getUint8(0);if(!(f&2))return;const o=f&1?7:1,n=v.getUint16(o,true),t=v.getUint16(o+2,true),l=sensors.crank;
  if(l){const dn=(n-l[0]+65536)%65536,dt=(t-l[1]+65536)%65536/1024;if(dn&&dt){sensors.cad=Math.round(dn/dt*60);sensors.cadAt=Date.now()}}else sensors.cadAt=Date.now();sensors.crank=[n,t]}
-async function connect(service,char,fn,btn){
- try{const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}]});
-  const start=async()=>{const c=await(await(await dev.gatt.connect()).getPrimaryService(service)).getCharacteristic(char);c.addEventListener('characteristicvaluechanged',fn);await c.startNotifications();btn.textContent='✓ '+dev.name};
-  dev.addEventListener('gattserverdisconnected',()=>{btn.textContent='Reconnexion…';sensors.crank=null;const again=()=>start().catch(()=>setTimeout(again,5000));again()});
-  await start()}catch(e){btn.textContent='Échec : touche pour réessayer'}}
 let wake=null;const lockScreen=async()=>{try{wake=await navigator.wakeLock.request('screen')}catch(e){}};
 document.addEventListener('visibilitychange',()=>{if(R&&R.t0&&!document.hidden)lockScreen()});
-function openRide(){const route=getRoute();if(!route)return;R={route,voice:true,last:null,grade:null,off:false,t0:0,said:'',saidAt:0,drink:20,eat:60};
- $('ride').innerHTML=`<p>${esc(route.name)}</p><p>Dura éteint : connecte les capteurs, puis allume-le.</p><button id="bcad">Capteur de cadence</button> <button id="bhr">Capteur cardio</button>
- <div id="r-target">–</div><div id="r-cad"></div><div id="r-order">Prêt</div><div id="r-info"></div><p id="r-alert" role="alert"></p>
- <button id="go" class="p">Démarrer la sortie</button> <button id="voice">Voix : oui</button> <button id="quit">Quitter</button>`;$('ride').hidden=false}
-function tick(){if(!R||!R.t0)return;const now=Date.now(),min=(now-R.t0)/6e4,r=R.route.pts;
- const cad=now-sensors.cadAt<3500?sensors.cad:sensors.cadAt?0:null,hr=now-sensors.hrAt<5000?sensors.hr:null;
- let target='–',order='Recherche GPS…',info='',g=null;
- if(R.last!==null){const i=R.last;g=gradeAt(r,i);const k=cls(g),left=(r[r.length-1][3]-r[i][3])/1000;
-  const range=k?R.route.cad[k-1]:null;target=R.off?'–':range||'Libre';
-  const[lo,hi]=(range||'0-0').split('-').map(Number);
-  order=R.off?'Hors parcours':!k?'Descente : sécurité':cad===null?'Capteur absent':cad<lo?'Accélère':cad>hi?'Ralentis':'Bien';
-  let next='';for(let j=i+1;j<r.length&&r[j][3]-r[i][3]<=500;j++){const q=gradeAt(r,j);if(cls(q)!==k){next=`Dans ${Math.round((r[j][3]-r[i][3])/10)*10} m : ${fr(q)} %`;break}}
-  const phase=left<3?'Retour au calme':min<15?'Échauffement':'Séance';
-  info=`Pente ${fr(g)} %<br>${next}<br>${phase}, ${Math.floor(min)} min, reste ${fr(left,1)} km`;
-  const key=target+order;if(key!==R.said&&now-R.saidAt>12000){R.said=key;R.saidAt=now;say(R.off?'Hors parcours':!k?'Descente, prudence':`Cible ${lo} à ${hi}. ${order}`)}}
- let alert='';if(hr&&hr>R.route.hr){alert='Cardio trop haut : ralentis';if(now-(R.hrSaid||0)>30000){R.hrSaid=now;say(alert)}}
- if(min>=R.drink){R.drink+=20;say('Pense à boire')}if(min>=R.eat){R.eat+=45;say('Pense à manger')}
- $('r-target').textContent=target;$('r-cad').textContent=`Cadence ${cad??'–'}   Cœur ${hr??'–'}`;$('r-order').textContent=order;$('r-info').innerHTML=info;$('r-alert').textContent=alert}
-$('ride').onclick=e=>{const b=e.target,id=b.id;
- if(id==='bcad'||id==='bhr'){if(!navigator.bluetooth){b.textContent='Bluetooth indisponible ici';return}id==='bcad'?connect(0x1816,0x2a5b,onCsc,b):connect(0x180d,0x2a37,onHr,b)}
- else if(id==='voice'){R.voice=!R.voice;b.textContent='Voix : '+(R.voice?'oui':'non')}
- else if(id==='go'){R.t0=Date.now();b.hidden=true;lockScreen();say('Sortie démarrée');R.timer=setInterval(tick,1000);
-  R.watch=navigator.geolocation.watchPosition(p=>{const x=locate(R.route.pts,[p.coords.latitude*Math.PI/180,p.coords.longitude*Math.PI/180],R.last);R.last=x[0];R.off=x[1]>60},()=>{$('r-alert').textContent='Position refusée : autorise la localisation.'},{enableHighAccuracy:true,maximumAge:1000})}
- else if(id==='quit'){if(R.t0&&b.textContent==='Quitter'){b.textContent='Toucher encore pour quitter';setTimeout(()=>b.textContent='Quitter',3000);return}
-  clearInterval(R.timer);if(R.watch!==undefined)navigator.geolocation.clearWatch(R.watch);wake?.release().catch(()=>{});R=null;$('ride').hidden=true}};
+var openRide,tick;
 const coach2=coach;
 coach=()=>{coach2();const r=getRoute(),d=r&&$('coach').querySelector(`details[data-k="${r.key}"]`);
  if(d)d.querySelector('summary').insertAdjacentHTML('afterend','<p><button class="p" data-ride="1">Ouvrir l’écran de sortie</button></p>')};
@@ -959,5 +929,32 @@ const open10=openRide;
 openRide=async f=>{const k=f?null:choisi;await open10(f);if(!R||!k)return;
  try{const m=await prete(k);if(m&&R)R.G=graphe(m.ways)}catch(e){}};
 coach();render();
+</script>
+<script>
+/* v46 : la sortie en cours est enregistrée en continu et peut être reprise */
+let vivant=false,copie=0,attente=null;
+const ecrire=v=>dbDo('readwrite',s=>v?s.put(v,'encours'):s.delete('encours')).catch(()=>{});
+function copier(){if(!R?.t0)return;vivant=true;copie=Date.now();
+ ecrire({t0:R.t0,libre:!R.route.pts.length,cle:choisi,track:R.track,dist:R.dist,last:R.last,drink:R.drink,eat:R.eat,autoFait:R.autoFait,chaud:R.chaud,bloc:R.bloc,seanceBloc:R.seanceBloc,hr:R.route.hr,vu:copie})}
+const tickS=tick;
+tick=function(){tickS();if(R?.t0&&Date.now()-copie>=10000)copier()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)copier()});
+window.addEventListener('pagehide',copier);
+$('ride').addEventListener('click',()=>{if(!R&&vivant){vivant=false;ecrire(null);carte()}});
+async function carte(){let s=null;try{s=await dbDo('readonly',x=>x.get('encours'))}catch(e){}
+ attente=s&&s.track?.length>1&&Date.now()-s.vu<2*DAY?s:null;montrer()}
+function montrer(){$('r-reprise')?.remove();if(!attente||R?.t0)return;
+ $('coach').insertAdjacentHTML('afterbegin',`<div id="r-reprise" class="vs card2"><h2>Sortie interrompue</h2><p>${fr(attente.dist/1000,1)} km enregistrés.</p><button class="p" data-rp="go">▶ Reprendre</button> <button data-rp="gpx">Enregistrer la trace</button> <button data-rp="non">Supprimer</button></div>`)}
+const trace_=s=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([`<?xml version="1.0"?><gpx version="1.1" creator="CycloCoach" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${s.track.map(p=>`<trkpt lat="${p[0]/RAD}" lon="${p[1]/RAD}"><ele>${p[2]}</ele><time>${new Date(p[4]).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`],{type:'application/gpx+xml'}));a.download=`sortie-${iso(new Date(s.t0))}.gpx`;a.click()};
+async function reprendre(s){if(!s.libre)choisi=s.cle;await openRide(s.libre);if(!R)return;
+ $('go').click();Object.assign(R,{t0:s.t0,track:s.track,dist:s.dist,last:s.last,drink:s.drink,eat:s.eat,autoFait:s.autoFait,chaud:s.chaud,seanceBloc:s.seanceBloc||R.seanceBloc});
+ if(s.bloc){R.bloc={...s.bloc,phase:'attente',fin:0};R.route.hr=s.hr}vivant=true}
+$('coach').addEventListener('click',e=>{const k=e.target.dataset?.rp,s=attente;if(!k||!s)return;
+ if(k==='gpx')return trace_(s);
+ if(k==='non'&&!e.target.dataset.ok){e.target.dataset.ok=1;e.target.textContent='Toucher encore pour supprimer';return}
+ attente=null;montrer();if(k==='go')reprendre(s);else ecrire(null)});
+const coachS=coach;
+coach=()=>{coachS();montrer()};
+window.indexedDB&&carte();
 </script>
 </body></html>

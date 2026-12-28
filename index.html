@@ -282,7 +282,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 49</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 50</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -840,7 +840,7 @@ function gene(cote){const r=R.route.pts,l=R.track.at(-1);
  return null}
 const altitude=()=>{const r=R.route.pts;return r.length&&R.last!==null&&!R.off?r[R.last][2]:R.track.at(-1)?.[2]??0};
 function noter(b,sec){if(sec<30)return;const m=b.m,moy=a=>a.length?Math.round(sum(a,x=>x)/a.length):0;
- b.reps.push({s:Math.round(sec),hr:moy(m.hr),cad:moy(m.cad),kmh:Math.round((R.dist-m.dist)/sec*36)/10,vam:Math.max(0,Math.round((altitude()-m.alt)/sec*3600))});
+ b.reps.push({t:Math.round(b.deb/1000),s:Math.round(sec),hr:moy(m.hr),cad:moy(m.cad),kmh:Math.round((R.dist-m.dist)/sec*36)/10,vam:Math.max(0,Math.round((altitude()-m.alt)/sec*3600))});
  plan.blocs??={};plan.blocs[iso(new Date())]={kind:b.kind,n:b.n,reps:b.reps};savePlan()}
 function clore(fini){const b=R.bloc,r=R.route.pts,M=MODELES[b.kind];
  if(!fini&&b.phase==='effort')noter(b,(Date.now()-b.deb)/1000*((Date.now()-b.deb)/1000>=b.on*.8?1:0));
@@ -1064,5 +1064,39 @@ tick=function(){tick7();if(!R?.t0)return;const now=Date.now(),b=R.bloc;
  const tot=sum(S,x=>x.d),pos=(sum(S.slice(0,k),x=>x.d)+Math.max(0,fait))/tot*100;
  el.className=cls;el.innerHTML=`<div class="seg">${titre}</div>${reste===null?'':`<div class="chrono">${mmss(Math.max(0,reste))}</div>`}<div class="next">${esc(suite)}</div><div class="frise">${S.map(x=>`<i style="flex:${x.d};height:${HAUT[x.t]}%;background:${COUL[x.t]};${cls==='effort'?'outline:1px solid #fff6':''}"></i>`).join('')}<u style="left:${pos}%"></u></div>`;
  $('r-order').hidden=!R.off};
+</script>
+<script>
+/* v50 : contrôle des répétitions avec le FIT, limites cardio ajustées, résumé après chaque sortie */
+const analyse1=analyse;
+analyse=(fit,name)=>{const ride=analyse1(fit,name);let change=false;
+ const pts=fit.rec.filter(r=>r[253]!==undefined).map(r=>({t:r[253]+631065600,d:r[5]!==undefined?r[5]/100:null,a:(r[78]??r[2])!==undefined?(r[78]??r[2])/5-500:null,c:r[4],h:r[3]}));
+ for(const b of Object.values(plan.blocs||{}))for(const rep of b.reps){if(!rep.t)continue;
+  const P=pts.filter(q=>q.t>=rep.t&&q.t<=rep.t+rep.s);if(P.length<rep.s*.5||P.length<10)continue;
+  const moy=k=>{const v=P.map(q=>q[k]).filter(x=>x>0);return v.length?Math.round(sum(v,x=>x)/v.length):0},D=P.filter(q=>q.d!==null),A=P.filter(q=>q.a!==null),dt=l=>l.length>1?l.at(-1).t-l[0].t:0;
+  rep.hr=moy('h')||rep.hr;rep.cad=moy('c')||rep.cad;
+  if(dt(D))rep.kmh=Math.round((D.at(-1).d-D[0].d)/dt(D)*36)/10;
+  if(dt(A))rep.vam=Math.max(0,Math.round((A.at(-1).a-A[0].a)/dt(A)*3600));
+  rep.fit=change=true}
+ if(change)savePlan();return ride};
+/* limites cardio calées sur le dernier bloc de référence, dans des bornes prudentes */
+const DEFAUT={...HRMAX};
+const borne=(x,a,b)=>Math.round(Math.min(b,Math.max(a,x)));
+function limites(){const ref=repere().filter(r=>r.hr>=140).at(-1);Object.assign(HRMAX,DEFAUT);if(!ref)return null;
+ HRMAX.endu=HRMAX.long=borne(ref.hr*.88,130,138);HRMAX.easy=borne(ref.hr*.8,118,124);HRMAX.climb=borne(ref.hr*.97,145,153);return ref}
+const sessions3=sessions;
+sessions=()=>{const ref=limites(),l=sessions3();if(!l||!ref)return l;
+ for(const s of l)if(s.type&&!s.blocs)s.hr=`${HRMAX[s.type]} bpm maximum${s.type==='climb'?' dans les côtes':''} (calé sur ton bloc de référence)`;return l};
+function resume(){const l=rides.filter(r=>r.dist>=100),r=l.at(-1),tel=(plan.sorties||[]).at(-1),vieux=Date.now()/1000-10*86400;
+ if(tel&&new Date(tel.d)/1000>Math.max(vieux,(r?.start||0)+3600))return{d:null,html:`<div class="vs card2"><h2>Sortie du ${new Date(tel.d).toLocaleDateString('fr-FR')}</h2><p>${fr(tel.km,1)} km en ${Math.floor(tel.min)} min.<br>Importe le FIT du Dura pour le résumé complet.</p></div>`};
+ if(!r||r.start<vieux)return null;
+ const avant=l.filter(x=>x!==r&&x.start>r.start-90*86400),moy=avant.length?sum(avant,load)/avant.length:0,hr=r.ht?r.hr/r.ht:0;
+ const conseil=moy&&load(r)>1.5*moy?'Grosse sortie pour toi : un à deux jours faciles ou de repos.':hr>=140?'Sortie intense : la prochaine en endurance facile.':hr&&hr<=130?'Effort bien dosé : tu peux enchaîner comme prévu.':'Sortie régulière : continue selon le planning.';
+ return{d:jour(r),html:`<div class="vs card2"><h2>Résumé du ${date(r)}</h2><p>${fr(r.dist/1000,1)} km · ${fr(r.gain)} m de D+ · ${dur(r.time)}<br>${fr(r.dist/r.time*3.6,1)} km/h${hr?` · ${fr(hr)} bpm`:''}${r.ct?` · ${fr(r.cad/r.ct)} tr/min`:''}</p><p><b>Conseil :</b> ${conseil}</p></div>`}}
+const coach16=coach;
+coach=()=>{coach16();const c=$('coach'),x=resume();if(!x)return;const h=c.querySelector('.hero')?.parentElement;
+ if(h)h.insertAdjacentHTML('afterend',x.html);else c.insertAdjacentHTML('afterbegin',x.html)};
+const bilanSeance1=bilanSeance;
+bilanSeance=()=>{const html=bilanSeance1(),b=bilans().at(-1);if(!html||!b.reps.some(r=>r.fit))return html;return html.replace(/<\/div>$/,'<p class="m">✓ Mesures vérifiées avec le FIT du Dura.</p></div>')};
+coach();render();
 </script>
 </body></html>

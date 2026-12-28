@@ -282,7 +282,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 42</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 43</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -823,7 +823,7 @@ sessions=()=>{const l=sessions2();if(!l)return l;
   const kind=wk%4===1?'cadence':'fraction',t=BLOCS[kind],niv=Math.min(t.length-1,Math.floor(faits.filter(([,f])=>f.kind===kind&&f.fini).length/2)),[n,on,off]=t[niv];
   s.blocs={kind,n,on,off};const q=`${n} × ${fr(on/60,on%60?1:0)} min`;
   s.name=`${type==='climb'?'Montées (VAM)':'Endurance'} + ${kind==='fraction'?'fractionné':'cadence'} ${q}`;
-  s.steps=`Échauffement 15 min, puis ${q} ${kind==='fraction'?'en effort soutenu à 85-95 tr/min':'à 95-100 tr/min, sans forcer sur les pédales'}, avec ${off/60} min de récupération, puis retour au calme. Lance le bloc avec le bouton sur une route dégagée.`;
+  s.steps=`Échauffement 15 min, puis ${q} ${kind==='fraction'?'en effort soutenu à 85-95 tr/min':'à 95-100 tr/min, sans forcer sur les pédales'}, avec ${off/60} min de récupération, puis retour au calme. Tout est annoncé automatiquement au GPS.`;
   s.hr=kind==='fraction'?'150 à 160 bpm pendant les efforts, jamais au-delà':'140 bpm maximum pendant les efforts';
   s.why=(kind==='fraction'?'But : élever ton allure dans les côtes.':'But : tourner les jambes plus vite à cardio maîtrisé.')+' Contenu : '+s.steps}
  return l};
@@ -833,32 +833,57 @@ function lancer(){const b=R.seanceBloc,dire=t=>$('r-alert').textContent=R.note=(
  if(!R.t0)return dire('Démarre d’abord la sortie.');
  const ok=formeOk();if(ok===null)return dire('Remplis d’abord « Ma forme aujourd’hui ».');if(!ok)return dire('Pas d’effort intense aujourd’hui : forme insuffisante.');
  const reste=15-(Date.now()-R.t0)/6e4;if(reste>0)return dire(`Échauffement : encore ${Math.ceil(reste)} min.`);
- R.bloc={...b,i:1,phase:'pret',fin:Date.now()+5000,hr:R.route.hr,haut:0};R.route.hr=b.kind==='fraction'?160:140;
- (plan.frac??={})[iso(new Date())]={kind:b.kind,fini:false};savePlan();annonce(b.kind==='fraction'?'fraction-debut':'effort-cadence-debut')}
+ R.autoFait=true;R.bloc={...b,i:1,phase:'attente',fin:0,hr:R.route.hr,haut:0};R.route.hr=b.kind==='fraction'?160:140}
+/* raison d'attendre avant un effort, ou null si la route s'y prête */
+function gene(){const r=R.route.pts,l=R.track.at(-1);
+ if(!l||Date.now()-l[4]>8000)return'à l’arrêt';
+ if(R.off)return'hors parcours';
+ const g=r.length&&R.last!==null?gradeAt(r,R.last):R.track.length>3?gradeAt(R.track,R.track.length-1):0;
+ if(g<=-2)return'descente';
+ if(r.length&&R.last!==null){const d=r[R.last][3],pres=x=>x>d-10&&x-d<250;
+  if(R.turns.some(t=>pres(r[t.i][3])))return'virage proche';
+  if(R.ronds?.some(o=>pres(o.d)))return'rond-point proche'}
+ return null}
 function clore(fini){const b=R.bloc,r=R.route.pts;R.route.hr=b.hr;R.bloc=null;R.etat=0;R.depuis=Date.now();R.said='';
  if(b.kind==='cadence')annonce('effort-cadence-fin');else annonce(r.length&&R.last!==null&&r.at(-1)[3]-r[R.last][3]<3000?'fraction-fin-seance':'fraction-fin-souple');
  if(fini){plan.frac[iso(new Date())].fini=true;savePlan();R.seanceBloc=null;$('r-bloc').hidden=true;layout()}else $('r-bloc').textContent='▶ Relancer le bloc'}
 function suivre(){const b=R.bloc,now=Date.now(),hr=now-sensors.hrAt<5000?sensors.hr:null,cad=now-sensors.cadAt<3500?sensors.cad:null;
  if(hr>165){b.haut||=now;if(now-b.haut>=10000){clore(false);R.note=$('r-alert').textContent='Cardio trop haut : bloc arrêté. Récupère.';R.noteAt=now;return}}else b.haut=0;
+ if(b.phase==='attente'){const g=gene();
+  if(g){$('r-target').textContent='Souple';$('r-target').style.color='#fff';$('r-order').textContent=`Effort ${b.i}/${b.n} en attente : ${g}`;$('r-bloc').textContent='⏹ Annuler le bloc';return}
+  if(b.i===1)(plan.frac??={})[iso(new Date())]={kind:b.kind,fini:false},savePlan();
+  b.phase='pret';b.fin=now+5000;annonce(b.kind==='fraction'?'fraction-debut':'effort-cadence-debut')}
  if(now>=b.fin){
   if(b.phase==='pret'){b.phase='effort';b.fin=now+b.on*1000}
   else if(b.phase==='effort'){if(b.i>=b.n)return clore(true);annonce(b.kind==='fraction'?'fraction-fin-recuperation':'effort-cadence-fin');b.phase='recup';b.fin=now+b.off*1000}
-  else{b.i++;b.phase='pret';b.fin=now+5000;annonce(b.kind==='fraction'?'fraction-debut':'effort-cadence-debut')}}
+  else{b.i++;b.phase='attente';b.fin=0}}
  const[lo,hi]=b.kind==='fraction'?[85,95]:[95,100],effort=b.phase==='effort',s=Math.max(0,Math.ceil((b.fin-now)/1000));
  $('r-target').textContent=effort?`${lo}-${hi}`:'Souple';
  $('r-target').style.color=!effort||cad===null?'#fff':cad<lo?'#60b8ff':cad>hi?'#ff9f43':'#4ade80';
- $('r-order').textContent=`${{pret:'PRÊT',effort:'EFFORT',recup:'RÉCUP'}[b.phase]} ${b.i}/${b.n} · ${mmss(s)}`;
+ $('r-order').textContent=`${{pret:'PRÊT',effort:'EFFORT',recup:'RÉCUP'}[b.phase]} ${b.i}/${b.n} · ${mmss(s)}`;if(b.phase==='attente')$('r-order').textContent=`Effort ${b.i}/${b.n} bientôt`;
  $('r-bloc').textContent='⏹ Arrêter le bloc'}
 const parle2=parle;
 parle=t=>{if(R?.bloc&&t.startsWith('Cible'))return;parle2(t)};
 const open9=openRide;
 openRide=async f=>{const k=f?iso(new Date()):choisi,p=open9(f);
  if(R){const s=(sessions()||[]).find(x=>x.key===k);R.seanceBloc=s?.blocs||null;
-  if(R.seanceBloc){$('go').parentElement.insertAdjacentHTML('beforebegin',`<button id="r-bloc" class="p" style="width:100%;margin-bottom:8px">▶ Lancer le bloc : ${s.blocs.n} × ${fr(s.blocs.on/60,s.blocs.on%60?1:0)} min</button>`);layout()}}
+  if(R.seanceBloc){$('go').parentElement.insertAdjacentHTML('beforebegin',`<button id="r-bloc" class="p" style="width:100%;margin-bottom:8px">Séance auto : ${s.blocs.n} × ${fr(s.blocs.on/60,s.blocs.on%60?1:0)} min</button>`);
+   if(formeOk()===null)$('r-bloc').insertAdjacentHTML('beforebegin','<button id="r-ok" style="width:100%;margin-bottom:8px">✓ Forme OK : bon sommeil, jambes fraîches, aucune douleur</button>');layout()}}
  await p;if(!R||f)return;
  try{const m=await prete(k);if(m?.v===2&&R){R.fourches=fourches(R.route.pts,m.ways);R.ditsF=new Set()}}catch(e){}};
 $('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!R||b?.id!=='r-bloc')return;
  if(!R.bloc)lancer();else if(b.dataset.ok){delete b.dataset.ok;clore(false)}else{b.dataset.ok=1;b.textContent='Toucher encore pour arrêter';setTimeout(()=>delete b.dataset.ok,3000)}});
+/* enchaînement automatique : échauffement annoncé, puis bloc au bout de 15 min */
+const tick4=tick;
+tick=function(){const b=R?.t0&&R.seanceBloc;
+ if(b&&!R.bloc&&!R.autoFait){const reste=15*6e4-(Date.now()-R.t0);
+  if(formeOk()){
+   if(!R.chaud){R.chaud=true;if(VH?.echauffement)play('echauffement');else synth('Échauffement. Quinze minutes, roule souplement.')}
+   if(reste<=0)lancer()}}
+ tick4();
+ if(R?.t0&&R.seanceBloc&&!R.bloc&&!R.autoFait&&formeOk()&&!$('r-alert').textContent)$('r-alert').textContent=`Échauffement : bloc automatique dans ${mmss(Math.max(0,Math.ceil((15*6e4-(Date.now()-R.t0))/1000)))}`};
+$('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!R||b?.id!=='r-ok')return;
+ (plan.forme??={})[iso(new Date())]={som:0,jam:0,mal:0};savePlan();b.remove();layout()});
 /* bifurcation : carrefour où une autre route part presque dans la même direction que la tienne */
 function fourches(r,ways){
  const key=p=>p[0]+','+p[1],N=new Map();

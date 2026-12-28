@@ -282,7 +282,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 46</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 47</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -780,65 +780,99 @@ tick=function(){tick2();if(!R?.t0||R.off||R.last===null||!R.ronds)return;
  const dire=(q,id)=>{if(R.dits.has(q+o.d))return;R.dits.add(q+o.d);if(o.n>6)return;if(VH)play(id);else parle(`Rond-point, ${ord} sortie`)};
  if(m<=35)dire('b',`rond-point-${o.n}`);else if(m<=150&&m>60)dire('a',`${Math.round(m/10)*10}-rond-point-${o.n}`)};
 </script><script>
-/* v42 : fractionné, effort de cadence, bifurcations, batterie */
-const BLOCS={fraction:[[5,60,120],[6,60,120],[6,90,120],[5,120,120]],cadence:[[4,120,120],[4,180,120],[5,180,120]]};
-const TXT={'fraction-debut':'Attention, début du fractionné.','fraction-fin-recuperation':'Fin du fractionné. Récupération.','fraction-fin-souple':'Fin du fractionné. Roule souplement.','fraction-fin-seance':'Fin du fractionné. Séance terminée.','effort-cadence-debut':'Attention, début de l’effort de cadence.','effort-cadence-fin':'Fin de l’effort de cadence.'};
+/* v47 : séances guidées (repère mensuel, côtes, tempo, fractionné, cadence) */
+const MODELES={
+ reference:{nom:'Bloc de référence',rpe:7,hr:158,cote:true,debut:'reference-debut',milieu:'reference-fin',niv:[[1,480,0]],but:'mesurer tes progrès sur une côte, toujours la même si possible'},
+ cotes:{nom:'Côtes',rpe:8,hr:160,cote:true,debut:'passage-debut',milieu:'passage-fin',niv:[[4,180,180],[5,180,180],[4,240,180],[5,240,180],[3,480,240]],but:'monter plus vite et plus longtemps'},
+ tempo:{nom:'Tempo',rpe:6,hr:150,debut:'passage-debut',milieu:'passage-fin',niv:[[2,600,300],[2,720,300],[2,900,300],[3,720,300],[2,1200,300]],but:'tenir une allure soutenue longtemps'},
+ fraction:{nom:'Fractionné',rpe:8,hr:162,cad:[85,95],debut:'fraction-debut',milieu:'fraction-fin-recuperation',niv:[[5,60,120],[6,60,120],[6,90,120],[5,120,120],[6,120,120]],but:'élever ton allure maximale'},
+ cadence:{nom:'Cadence',rpe:6,hr:145,cad:[95,100],debut:'effort-cadence-debut',milieu:'effort-cadence-fin',niv:[[4,120,120],[4,180,120],[5,180,120]],but:'tourner les jambes plus vite sans forcer'}};
+const ROTATION=['cotes','tempo','fraction','cotes','tempo','cadence'];
+const TXT={'fraction-debut':'Attention, début du fractionné.','fraction-fin-recuperation':'Fin du fractionné. Récupération.','fraction-fin-souple':'Fin du fractionné. Roule souplement.','fraction-fin-seance':'Fin du fractionné. Séance terminée.','effort-cadence-debut':'Attention, début de l’effort de cadence.','effort-cadence-fin':'Fin de l’effort de cadence.','passage-debut':'Attention, début du passage.','passage-fin':'Fin du passage.','reference-debut':'Attention, début du bloc de référence.','reference-fin':'Fin du bloc de référence.'};
 const annonce=id=>{if(VH?.[id])play(id);else synth(TXT[id])};
 const semaine=d=>Math.floor((+d/DAY+3)/7);
+/* forme : charge récente (7 j) comparée à la charge de fond (42 j) */
+function charge(jours){const par={};for(const r of rides){const k=iso(new Date(r.start*1000));par[k]=(par[k]||0)+load(r)}
+ let fond=0,recent=0;const out=[],fin=new Date();fin.setHours(12,0,0,0);
+ for(let i=jours+84;i>=0;i--){const d=new Date(+fin-i*DAY),c=par[iso(d)]||0;fond+=(c-fond)/42;recent+=(c-recent)/7;if(i<=jours)out.push({d,fond,recent})}
+ return out}
+function fatigue(){const c=charge(0)[0],x=Object.entries(plan.ressenti||{}).sort().at(-1);
+ if(x&&Date.now()-new Date(x[0]+'T12:00:00')<3*DAY&&(x[1].e>=8||x[1].d===2))return'dernière sortie notée dure';
+ if(c.fond>15&&c.recent/c.fond>1.5)return'charge récente nettement plus élevée que d’habitude';return null}
+const bilans=()=>Object.entries(plan.blocs||{}).sort().map(([d,b])=>({d,...b}));
+const reussi=b=>b.reps.length>=b.n&&!((plan.ressenti||{})[b.d]?.e>MODELES[b.kind].rpe);
+const niveau=k=>Math.min(MODELES[k].niv.length-1,bilans().filter(b=>b.kind===k&&reussi(b)).length);
+const repere=()=>bilans().filter(b=>b.kind==='reference'&&b.reps[0]?.vam>0).map(b=>({d:b.d,...b.reps[0]}));
 const sessions2=sessions;
 sessions=()=>{const l=sessions2();if(!l)return l;
- const faits=Object.entries(plan.frac||{}),pris=new Set(faits.map(([k])=>semaine(new Date(k+'T12:00:00')))),ev=event();
+ const auj=iso(new Date()),faits=Object.keys(plan.frac||{}).filter(k=>k!==auj),pris=new Set(faits.map(k=>semaine(new Date(k+'T12:00:00')))),ev=event();
  if(rides.filter(r=>r.dist>=100&&r.start>Date.now()/1000-42*86400).length<6)return l;
- for(const type of['climb','endu'])for(const s of l){if(s.rest||s.type!==type)continue;const wk=semaine(s.d);
-  if(pris.has(wk)||wk%4===3||/charge des 7 derniers jours/.test(s.why)||(ev&&(ev.t-s.d)/DAY<=10))continue;pris.add(wk);
-  const kind=wk%4===1?'cadence':'fraction',t=BLOCS[kind],niv=Math.min(t.length-1,Math.floor(faits.filter(([,f])=>f.kind===kind&&f.fini).length/2)),[n,on,off]=t[niv];
-  s.blocs={kind,n,on,off};const q=`${n} × ${fr(on/60,on%60?1:0)} min`;
-  s.name=`${type==='climb'?'Montées (VAM)':'Endurance'} + ${kind==='fraction'?'fractionné':'cadence'} ${q}`;
-  s.steps=`Échauffement 15 min, puis ${q} ${kind==='fraction'?'en effort soutenu à 85-95 tr/min':'à 95-100 tr/min, sans forcer sur les pédales'}, avec ${off/60} min de récupération, puis retour au calme. Tout est annoncé automatiquement au GPS.`;
-  s.hr=kind==='fraction'?'150 à 160 bpm pendant les efforts, jamais au-delà':'140 bpm maximum pendant les efforts';
-  s.why=(kind==='fraction'?'But : élever ton allure dans les côtes.':'But : tourner les jambes plus vite à cardio maîtrisé.')+' Contenu : '+s.steps}
+ let n=bilans().filter(b=>b.kind!=='reference').length,ref=repere().at(-1);
+ let refDate=ref?new Date(ref.d+'T12:00:00'):null;const las=fatigue(),jour_=plan.frac?.[auj];
+ for(const s of l){if(s.rest||!['climb','endu'].includes(s.type))continue;const wk=semaine(s.d),deja=s.key===auj&&jour_?.n?jour_:null;
+  if(jour_&&!deja&&wk===semaine(new Date()))continue;
+  if(!deja&&(pris.has(wk)||wk%4===3||(s.key===auj&&las)||/charge des 7 derniers jours/.test(s.why)||(ev&&(ev.t-s.d)/DAY<=10)))continue;pris.add(wk);
+  let kind;if(deja)kind=deja.kind;else if(!refDate||(s.d-refDate)/DAY>=25){kind='reference';refDate=s.d}else kind=ROTATION[n++%ROTATION.length];
+  const M=MODELES[kind],[nb,on,off]=deja?[deja.n,deja.on,deja.off]:M.niv[niveau(kind)],q=`${nb} × ${fr(on/60,on%60?1:0)} min`;
+  s.blocs={kind,n:nb,on,off};
+  s.name=`${s.type==='climb'?'Montées (VAM)':'Endurance'} + ${M.nom.toLowerCase()} ${q}`;
+  s.steps=`Échauffement 15 min, puis ${q} à ${M.rpe}/10 de ressenti${off?`, récupération ${off/60} min`:''}${M.cote?', dans une côte':''}${M.cad?`, à ${M.cad[0]}-${M.cad[1]} tr/min`:''}, puis retour au calme. Tout est annoncé au GPS.`;
+  s.hr=`guide-toi au ressenti (${M.rpe}/10) ; ${M.hr} bpm au maximum`;
+  s.why=`Semaine ${wk%4+1}/4 du cycle. But : ${M.but}.${ref?` Ton repère : ${fr(ref.vam)} m/h à ${fr(ref.hr)} bpm ; objectif au prochain test : ${fr(ref.vam*1.03)} m/h.`:''} Contenu : ${s.steps}`}
  return l};
 const formeOk=()=>{const f=(plan.forme||{})[iso(new Date())];return!f?null:!(f.mal>=1||f.som===2||f.jam===2||f.som+f.jam+f.mal>=3)};
 const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 function lancer(){const b=R.seanceBloc,dire=t=>$('r-alert').textContent=R.note=(R.noteAt=Date.now(),t);
  if(!R.t0)return dire('Démarre d’abord la sortie.');
  const ok=formeOk();if(ok===null)return dire('Remplis d’abord « Ma forme aujourd’hui ».');if(!ok)return dire('Pas d’effort intense aujourd’hui : forme insuffisante.');
+ const las=fatigue();if(las)return dire('Pas d’effort intense : '+las+'.');
  const reste=15-(Date.now()-R.t0)/6e4;if(reste>0)return dire(`Échauffement : encore ${Math.ceil(reste)} min.`);
- R.autoFait=true;R.bloc={...b,i:1,phase:'attente',fin:0,hr:R.route.hr,haut:0};R.route.hr=b.kind==='fraction'?160:140}
+ R.autoFait=true;R.bloc={...b,i:1,phase:'attente',fin:0,hr:R.route.hr,haut:0,bas:0,reps:[]};R.route.hr=MODELES[b.kind].hr}
+const pente=()=>{const r=R.route.pts;return r.length&&R.last!==null&&!R.off?gradeAt(r,R.last):R.track.length>3?gradeAt(R.track,R.track.length-1):0};
 /* raison d'attendre avant un effort, ou null si la route s'y prête */
-function gene(){const r=R.route.pts,l=R.track.at(-1);
+function gene(cote){const r=R.route.pts,l=R.track.at(-1);
  if(!l||Date.now()-l[4]>8000)return'à l’arrêt';
  if(R.off)return'hors parcours';
- const g=r.length&&R.last!==null?gradeAt(r,R.last):R.track.length>3?gradeAt(R.track,R.track.length-1):0;
- if(g<=-2)return'descente';
+ const g=pente();if(g<=-2)return'descente';if(cote&&g<3)return'attends une côte';
  if(r.length&&R.last!==null){const d=r[R.last][3],pres=x=>x>d-10&&x-d<250;
   if(R.turns.some(t=>pres(r[t.i][3])))return'virage proche';
   if(R.ronds?.some(o=>pres(o.d)))return'rond-point proche'}
  return null}
-function clore(fini){const b=R.bloc,r=R.route.pts;R.route.hr=b.hr;R.bloc=null;R.etat=0;R.depuis=Date.now();R.said='';
- if(b.kind==='cadence')annonce('effort-cadence-fin');else annonce(r.length&&R.last!==null&&r.at(-1)[3]-r[R.last][3]<3000?'fraction-fin-seance':'fraction-fin-souple');
- if(fini){plan.frac[iso(new Date())].fini=true;savePlan();R.seanceBloc=null;$('r-bloc').hidden=true;layout()}else $('r-bloc').textContent='▶ Relancer le bloc'}
-function suivre(){const b=R.bloc,now=Date.now(),hr=now-sensors.hrAt<5000?sensors.hr:null,cad=now-sensors.cadAt<3500?sensors.cad:null;
- if(hr>165){b.haut||=now;if(now-b.haut>=10000){clore(false);R.note=$('r-alert').textContent='Cardio trop haut : bloc arrêté. Récupère.';R.noteAt=now;return}}else b.haut=0;
- if(b.phase==='attente'){const g=gene();
+const altitude=()=>{const r=R.route.pts;return r.length&&R.last!==null&&!R.off?r[R.last][2]:R.track.at(-1)?.[2]??0};
+function noter(b,sec){if(sec<30)return;const m=b.m,moy=a=>a.length?Math.round(sum(a,x=>x)/a.length):0;
+ b.reps.push({s:Math.round(sec),hr:moy(m.hr),cad:moy(m.cad),kmh:Math.round((R.dist-m.dist)/sec*36)/10,vam:Math.max(0,Math.round((altitude()-m.alt)/sec*3600))});
+ plan.blocs??={};plan.blocs[iso(new Date())]={kind:b.kind,n:b.n,reps:b.reps};savePlan()}
+function clore(fini){const b=R.bloc,r=R.route.pts,M=MODELES[b.kind];
+ if(!fini&&b.phase==='effort')noter(b,(Date.now()-b.deb)/1000*((Date.now()-b.deb)/1000>=b.on*.8?1:0));
+ R.route.hr=b.hr;R.bloc=null;R.etat=0;R.depuis=Date.now();R.said='';
+ if(b.kind==='fraction')annonce(r.length&&R.last!==null&&r.at(-1)[3]-r[R.last][3]<3000?'fraction-fin-seance':'fraction-fin-souple');else annonce(M.milieu);
+ if(fini){R.seanceBloc=null;$('r-bloc').hidden=true;layout()}else $('r-bloc').textContent='▶ Relancer le bloc'}
+function bouton(q){if($('r-bloc'))return;$('go').parentElement.insertAdjacentHTML('beforebegin',`<button id="r-bloc" class="p" style="width:100%;margin-bottom:8px">Séance auto : ${MODELES[q.kind].nom.toLowerCase()} ${q.n} × ${fr(q.on/60,q.on%60?1:0)} min</button>`);layout()}
+function suivre(){bouton(R.bloc);const b=R.bloc,M=MODELES[b.kind],now=Date.now(),hr=now-sensors.hrAt<5000?sensors.hr:null,cad=now-sensors.cadAt<3500?sensors.cad:null;
+ if(hr>Math.max(165,M.hr+3)){b.haut||=now;if(now-b.haut>=10000){clore(false);R.note=$('r-alert').textContent='Cardio trop haut : bloc arrêté. Récupère.';R.noteAt=now;return}}else b.haut=0;
+ if(b.phase==='attente'){const g=gene(M.cote);
   if(g){$('r-target').textContent='Souple';$('r-target').style.color='#fff';$('r-order').textContent=`Effort ${b.i}/${b.n} en attente : ${g}`;$('r-bloc').textContent='⏹ Annuler le bloc';return}
-  if(b.i===1)(plan.frac??={})[iso(new Date())]={kind:b.kind,fini:false},savePlan();
-  b.phase='pret';b.fin=now+5000;annonce(b.kind==='fraction'?'fraction-debut':'effort-cadence-debut')}
+  if(b.i===1){(plan.frac??={})[iso(new Date())]={kind:b.kind,n:b.n,on:b.on,off:b.off};savePlan();const t=`Vise un ressenti de ${M.rpe} sur 10.`;setTimeout(()=>{if(R?.bloc&&R.voice)synth(t)},4000)}
+  b.phase='pret';b.fin=now+8000;annonce(M.debut)}
+ if(b.phase==='effort'){if(now-(b.vu||0)>=1000){b.vu=now;if(hr)b.m.hr.push(hr);if(cad)b.m.cad.push(cad)}
+  /* sommet de côte : la répétition compte si la moitié au moins est faite */
+  if(M.cote&&pente()<=-2){b.bas||=now;if(now-b.bas>=15000&&now-b.deb>=b.on*500)b.fin=now}else b.bas=0}
  if(now>=b.fin){
-  if(b.phase==='pret'){b.phase='effort';b.fin=now+b.on*1000}
-  else if(b.phase==='effort'){if(b.i>=b.n)return clore(true);annonce(b.kind==='fraction'?'fraction-fin-recuperation':'effort-cadence-fin');b.phase='recup';b.fin=now+b.off*1000}
+  if(b.phase==='pret'){b.phase='effort';b.deb=now;b.fin=now+b.on*1000;b.m={hr:[],cad:[],dist:R.dist,alt:altitude()}}
+  else if(b.phase==='effort'){noter(b,(now-b.deb)/1000);if(b.i>=b.n)return clore(true);annonce(M.milieu);b.phase='recup';b.fin=now+b.off*1000}
   else{b.i++;b.phase='attente';b.fin=0}}
- const[lo,hi]=b.kind==='fraction'?[85,95]:[95,100],effort=b.phase==='effort',s=Math.max(0,Math.ceil((b.fin-now)/1000));
- $('r-target').textContent=effort?`${lo}-${hi}`:'Souple';
- $('r-target').style.color=!effort||cad===null?'#fff':cad<lo?'#60b8ff':cad>hi?'#ff9f43':'#4ade80';
- $('r-order').textContent=`${{pret:'PRÊT',effort:'EFFORT',recup:'RÉCUP'}[b.phase]} ${b.i}/${b.n} · ${mmss(s)}`;if(b.phase==='attente')$('r-order').textContent=`Effort ${b.i}/${b.n} bientôt`;
+ const effort=b.phase==='effort',s=Math.max(0,Math.ceil((b.fin-now)/1000));
+ $('r-target').textContent=effort?(M.cad?`${M.cad[0]}-${M.cad[1]}`:`${M.rpe}/10`):'Souple';
+ $('r-target').style.color=!effort||!M.cad||cad===null?'#fff':cad<M.cad[0]?'#60b8ff':cad>M.cad[1]?'#ff9f43':'#4ade80';
+ $('r-order').textContent=`${{attente:'ENSUITE',pret:'PRÊT',effort:'EFFORT',recup:'RÉCUP'}[b.phase]} ${b.i}/${b.n}${b.phase==='attente'?'':' · '+mmss(s)}${effort&&M.cad?` · ${M.rpe}/10`:''}`;
  $('r-bloc').textContent='⏹ Arrêter le bloc'}
 const parle2=parle;
 parle=t=>{if(R?.bloc&&t.startsWith('Cible'))return;parle2(t)};
 const open9=openRide;
 openRide=async f=>{const k=f?iso(new Date()):choisi,p=open9(f);
  if(R){const s=(sessions()||[]).find(x=>x.key===k);R.seanceBloc=s?.blocs||null;
-  if(R.seanceBloc){$('go').parentElement.insertAdjacentHTML('beforebegin',`<button id="r-bloc" class="p" style="width:100%;margin-bottom:8px">Séance auto : ${s.blocs.n} × ${fr(s.blocs.on/60,s.blocs.on%60?1:0)} min</button>`);
+  if(plan.blocs?.[k]?.reps.length>=plan.blocs?.[k]?.n)R.seanceBloc=null;
+  if(R.seanceBloc){bouton(R.seanceBloc);
    if(formeOk()===null)$('r-bloc').insertAdjacentHTML('beforebegin','<button id="r-ok" style="width:100%;margin-bottom:8px">✓ Forme OK : bon sommeil, jambes fraîches, aucune douleur</button>');layout()}}
  await p;if(!R||f)return;
  try{const m=await prete(k);if(m?.v===2&&R){R.fourches=fourches(R.route.pts,m.ways);R.ditsF=new Set()}}catch(e){}};
@@ -846,15 +880,25 @@ $('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!R|
  if(!R.bloc)lancer();else if(b.dataset.ok){delete b.dataset.ok;clore(false)}else{b.dataset.ok=1;b.textContent='Toucher encore pour arrêter';setTimeout(()=>delete b.dataset.ok,3000)}});
 /* enchaînement automatique : échauffement annoncé, puis bloc au bout de 15 min */
 const tick4=tick;
-tick=function(){const b=R?.t0&&R.seanceBloc;
- if(b&&!R.bloc&&!R.autoFait){const reste=15*6e4-(Date.now()-R.t0);
-  if(formeOk()){
-   if(!R.chaud){R.chaud=true;if(VH?.echauffement)play('echauffement');else synth('Échauffement. Quinze minutes, roule souplement.')}
-   if(reste<=0)lancer()}}
+tick=function(){const b=R?.t0&&R.seanceBloc,pret=b&&!R.bloc&&!R.autoFait&&formeOk()&&!fatigue();
+ if(pret){if(!R.chaud){R.chaud=true;if(VH?.echauffement)play('echauffement');else synth('Échauffement. Quinze minutes, roule souplement.')}
+  if(Date.now()-R.t0>=15*6e4)lancer()}
  tick4();
- if(R?.t0&&R.seanceBloc&&!R.bloc&&!R.autoFait&&formeOk()&&!$('r-alert').textContent)$('r-alert').textContent=`Échauffement : bloc automatique dans ${mmss(Math.max(0,Math.ceil((15*6e4-(Date.now()-R.t0))/1000)))}`};
+ if(pret&&R&&!R.bloc&&!R.autoFait&&!$('r-alert').textContent)$('r-alert').textContent=`Échauffement : bloc automatique dans ${mmss(Math.max(0,Math.ceil((15*6e4-(Date.now()-R.t0))/1000)))}`};
 $('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!R||b?.id!=='r-ok')return;
  (plan.forme??={})[iso(new Date())]={som:0,jam:0,mal:0};savePlan();b.remove();layout()});
+/* après la sortie : prévu, réalisé, conseil ; courbe de forme */
+function bilanSeance(){const b=bilans().at(-1);if(!b||Date.now()-new Date(b.d+'T12:00:00')>10*DAY)return'';
+ const M=MODELES[b.kind],x=(plan.ressenti||{})[b.d],prec=repere().filter(r=>r.d<b.d).at(-1),v=b.kind==='reference'?b.reps[0]?.vam:0;
+ const conseil=b.reps.length<b.n?'Toutes les répétitions ne sont pas faites : la prochaine reste au même niveau.':!x?'Note ton ressenti après avoir importé le FIT : le coach ajustera le niveau.':x.e>M.rpe?'Ressenti plus dur que prévu : le niveau ne monte pas.':b.kind==='reference'?'Repère enregistré.':'Réussi : la prochaine séance de ce type monte d’un cran.';
+ return`<div class="vs card2"><h2>Séance guidée du ${new Date(b.d+'T12:00:00').toLocaleDateString('fr-FR')}</h2><p><b>${M.nom} : ${b.reps.length} répétition(s) sur ${b.n}</b></p>${table(['N°','Durée','Cardio','Cad.','km/h','VAM'],b.reps.map((r,i)=>[i+1,mmss(r.s),r.hr||'–',r.cad||'–',fr(r.kmh,1),r.vam||'–']))}${v&&prec?`<p>Repère précédent : ${fr(prec.vam)} m/h à ${prec.hr||'–'} bpm ; cette fois ${fr(v)} m/h à ${b.reps[0].hr||'–'} bpm.</p>`:''}<p>${conseil}</p></div>`}
+function courbe(){const c=charge(90),max=Math.max(1,...c.map(x=>Math.max(x.fond,x.recent))),L=k=>c.map((x,i)=>`${i*360/(c.length-1)},${110-x[k]/max*100}`).join(' ');
+ return`<h2>Forme et fatigue, 90 jours</h2><svg class="chart" viewBox="0 0 360 120" role="img" aria-label="Charge de fond et fatigue récente"><polyline points="${L('fond')}" fill="none" stroke="#4ade80" stroke-width="3"/><polyline points="${L('recent')}" fill="none" stroke="#ff9f43" stroke-width="2"/></svg><p class="m"><b style="color:#4ade80">Vert</b> : entraînement de fond (6 semaines). <b style="color:#ff9f43">Orange</b> : fatigue récente (7 jours). Estimation à partir de la durée et du cardio de tes sorties importées.</p>`}
+const coach14=coach;
+coach=()=>{coach14();const c=$('coach');
+ for(const t of c.querySelectorAll('details[data-k] table'))if(!t.closest('details.cad')){const d=document.createElement('details');d.className='cad';d.innerHTML='<summary>Repères de cadence</summary>';t.before(d);d.append(t)}
+ const h=c.querySelector('.hero')?.parentElement;if(h)h.insertAdjacentHTML('afterend',bilanSeance())};
+const render3=render;render=()=>{render3();if(rides.length)$('out').insertAdjacentHTML('beforeend',courbe())};
 /* bifurcation : carrefour où une autre route part presque dans la même direction que la tienne */
 function fourches(r,ways){
  const key=p=>p[0]+','+p[1],N=new Map();

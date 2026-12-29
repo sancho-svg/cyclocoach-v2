@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 70</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 71</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1631,6 +1631,48 @@ formeDe=g=>{const la=g.pts.map(q=>q[0]),lo=g.pts.map(q=>q[1]),c=Math.cos(la[0]),
  return`<svg class="forme" viewBox="0 0 100 100" role="img" aria-label="Forme du parcours avec le sens de marche"><polyline points="${xy.map(q=>q.map(v=>v.toFixed(1))).join(' ')}"/>${fl}<circle cx="${xy[0][0].toFixed(1)}" cy="${xy[0][1].toFixed(1)}" r="4" fill="#f0654a"/></svg>`};
 const coach70=coach;coach=()=>{coach70();for(const s of sessions()||[]){const r=ROUTES[s.key],d=$('coach').querySelector(`details[data-k="${s.key}"]`);if(!r?.pts?.length||!d)continue;
  d.querySelector('input[data-gpx]')?.closest('p')?.nextElementSibling?.insertAdjacentHTML('beforeend',`<span class="apercu">${formeDe(r)}<small class="m">Point rouge : départ. Les flèches donnent le sens.</small></span>`)}};
+coach();
+</script>
+<script>
+/* v71 : le bloc automatique se place sur le bon tronçon du parcours. Côtes : la côte la plus adaptée, annoncée à l'avance. Efforts sur le plat : pas de longue descente pendant l'effort. */
+function profilPas(r){const out=[];let j=0;for(let d=0;d<=r.at(-1)[3];d+=50){while(j<r.length-2&&r[j+1][3]<d)j++;const a=r[j],b=r[j+1],t=Math.min(1,Math.max(0,(d-a[3])/((b[3]-a[3])||1)));out.push(a[2]+(b[2]-a[2])*t)}
+ return out.map((x,i)=>{const w=out.slice(Math.max(0,i-2),i+3);return sum(w,v=>v)/w.length})}
+function montees(r){const h=profilPas(r),n=h.length,pente_=i=>{const a=Math.max(0,i-2),b=Math.min(n-1,i+2);return b>a?(h[b]-h[a])/((b-a)*50)*100:0},brut=[];
+ for(let i=0;i<n;i++){if(pente_(i)<2.5)continue;const c=brut.at(-1);
+  /* un court replat ne coupe pas la côte */
+  if(c&&(i-c[1])*50<=200&&Math.min(...h.slice(c[1],i+1))>h[c[1]]-5)c[1]=i;else brut.push([i,i])}
+ return brut.map(([x,y])=>({a:x*50,b:y*50,up:h[y]-h[x]})).filter(c=>c.b-c.a>=200&&c.up/(c.b-c.a)>=.03).map(c=>({...c,g:c.up/(c.b-c.a)*100}))}
+let ALLURE=null;
+function allure(){if(ALLURE)return ALLURE;const l=rides.filter(r=>!r.indoor&&r.dist>=100).slice(-30),st=l.length?stats(l):null,vam=st&&isFinite(st.c[3].vam)?st.c[3].vam:550,v=l.length?sum(l,r=>r.dist)/sum(l,r=>r.time):6.5;
+ return ALLURE={vam:vam*1.08,plat:Math.min(9,Math.max(5,v*1.08))}}
+const vitesseCote=c=>Math.min(6,Math.max(2.2,allure().vam/3600/(c.g/100)));
+/* la côte à viser depuis la distance d, pour des efforts de « on » secondes, avec « reste » efforts à placer */
+function viser(liste,d,on,reste){const l=[];for(const c of liste){const a=Math.max(c.a,d),m=c.b-a;if(m<=0)continue;const q=m/vitesseCote(c)/on;if(q>=.5)l.push({...c,q:Math.min(1,q),de:a})}
+ if(!l.length)return null;const tri=l.map(c=>c.q).sort((x,y)=>y-x),seuil=Math.min(.9,tri[Math.min(reste,tri.length)-1]);
+ return l.find(c=>c.q>=seuil)}
+const nomCote=c=>`${Math.round((c.b-c.a)/10)*10<1000?Math.round((c.b-c.a)/10)*10+' m':fr((c.b-c.a)/1000,1)+' km'} à ${fr(c.g,0)} %`;
+function direCote(t){R.note=$('r-alert').textContent=t;R.noteAt=Date.now();if(R.voice)synth(t)}
+/* descente marquée (3 % et plus) sur la distance à venir */
+function descente(h,d,m){const a=Math.floor(d/50),b=Math.min(h.length-1,a+Math.ceil(m/50));let s=0;for(let i=a;i<b;i++)if(h[i+1]-h[i]<=-1.5)s+=50;return s/Math.max(50,m)}
+const gene71=gene;
+gene=cote=>{const base=gene71(cote),r=R.route.pts;
+ if((base&&base!=='attends une côte')||r.length<2||R.last===null||R.off)return base;
+ const b=R.bloc,d=r[R.last][3];
+ if(R.profil?.r!==r)R.profil={r,h:profilPas(r),c:montees(r)};
+ if(cote){const c=viser(R.profil.c,d,b.on,b.n-b.i+1);
+  if(!c){if(!R.sansCote){R.sansCote=true;direCote('Aucune côte assez longue devant toi sur ce parcours : le bloc démarrera à la prochaine pente.')}return base}
+  const reste=c.de-d;
+  if(reste>30){const cle=c.a+':'+b.i;if(R.annCote!==cle&&reste>500){R.annCote=cle;direCote(`Côte choisie pour l’effort : dans ${fr(reste/1000,1)} kilomètres, ${nomCote(c)}.`)}
+   else if(R.prox!==cle&&reste<=350&&reste>120){R.prox=cle;R.annCote=cle;direCote(`Ta côte arrive dans ${Math.round(reste/50)*50} mètres.`)}
+   return`côte choisie dans ${reste>=1000?fr(reste/1000,1)+' km':Math.round(reste/10)*10+' m'}`}
+  return base}
+ const m=b.on*allure().plat,h=R.profil.h,fin=r.at(-1)[3];
+ if(descente(h,d,m)>.15)for(let x=d+200;x+m<=fin;x+=200)if(descente(h,x,m)<=.15)return'descente à venir, on attend';
+ return base};
+const coach71=coach;coach=()=>{coach71();for(const s of sessions()||[]){const r=ROUTES[s.key],d=$('coach').querySelector(`details[data-k="${s.key}"]`),M=s.blocs&&MODELES[s.blocs.kind];
+ if(!M?.cote||!r?.pts?.length||!d)continue;const liste=montees(r.pts),choix=[];let depuis=5000;
+ for(let i=0;i<s.blocs.n;i++){const c=viser(liste,depuis,s.blocs.on,s.blocs.n-i);if(!c)break;choix.push(c);depuis=c.b+(s.blocs.off||0)*5}
+ d.querySelector('input[data-gpx]')?.closest('p')?.insertAdjacentHTML('beforebegin',`<p><b>${s.blocs.n>1?'Côtes prévues':'Côte prévue'} sur ce parcours</b><br>${choix.length?choix.map((c,i)=>`${s.blocs.n>1?'Effort '+(i+1)+' : ':''}au km ${fr(c.de/1000,1)}, ${nomCote(c)}${c.q<.9?' (plus courte que l’effort)':''}`).join('<br>')+(choix.length<s.blocs.n?`<br>Seulement ${choix.length} côte(s) adaptée(s) pour ${s.blocs.n} efforts.`:''):'Aucune côte assez longue : choisis de préférence un autre parcours.'}</p>`)}};
 coach();
 </script>
 </body></html>

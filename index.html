@@ -28,8 +28,7 @@ select{font:inherit;padding:6px;background:var(--s);color:var(--t);border:1px so
 :root{--bg:#eef3ef;--hero:#14503a}
 body{padding-bottom:84px}
 header{position:relative;background:linear-gradient(135deg,var(--hero),#2a8a62);color:#fff;border-radius:20px;padding:20px 20px 40px;overflow:hidden}
-header p{margin:0;opacity:.85}header svg{position:absolute;left:0;bottom:0;width:100%;height:40px;fill:#e0a526;opacity:.85}
-nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--s);border-top:1px solid var(--l);padding-bottom:env(safe-area-inset-bottom,0)}
+header p{margin:0;opacity:.85}nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--s);border-top:1px solid var(--l);padding-bottom:env(safe-area-inset-bottom,0)}
 nav button{border:0;border-radius:0;font-size:1.3rem;padding:8px 0}nav span{display:block;font-size:.75rem}
 button,.btn{border-radius:14px;min-height:28px}
 #coach>details,#coach>p.card,#bilan details{background:var(--s);border:0;border-left:8px solid var(--m);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 2px 8px #0001}
@@ -71,8 +70,8 @@ body:not([data-v=s]) header{padding:10px 16px}body:not([data-v=s]) header p,body
 #panel #go,#panel #end{width:100%;margin-bottom:4px}#panel>p:last-child button,#panel>p:last-child select{font-size:.85rem;padding:4px 8px}
 .pct{display:flex;align-items:center;justify-content:center;gap:10px;font-size:4.5vw}.pct b{color:#08140f;border-radius:10px;padding:0 10px}.pct>b{font-size:9vw}#r-prof svg{width:100%;height:auto;display:block}.tranches text{fill:#08140f;font-size:14px;font-weight:800;text-anchor:middle}#ride #panel{max-height:65%}
 .nom,.village{white-space:nowrap;color:#1b2b23;text-shadow:0 0 3px #fff,0 0 3px #fff;font-weight:600}.nom{font-size:12px}.village{font-size:16px;font-weight:800}
-</style></head><body><main>
-<header><h1>CycloCoach</h1><p>Chaque côte compte.</p><svg viewBox="0 0 400 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50V38L60 22L110 34L190 6L250 30L310 18L400 40V50Z"/></svg></header>
+</style><style>html{background:#00111a}</style></head><body><main>
+<header><h1>CycloCoach</h1><p>Chaque côte compte.</p></header>
 <nav id="tabs"><button data-v="s">🚴<span>Séance</span></button><button data-v="p">🗓️<span>Planning</span></button><button data-v="g">📈<span>Progression</span></button><button data-v="r">⚙️<span>Réglages</span></button></nav>
 <div class="row">
 <label class="btn p">Importer des FIT<input id="fit" type="file" multiple></label>
@@ -282,7 +281,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 55</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 56</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1102,12 +1101,9 @@ coach();render();
 <style>
 /* v51 : bannière photo et habillage */
 header{border-radius:24px;box-shadow:0 10px 26px #0f2a1f40}
-body[data-v=s] header{height:250px;padding:0;background:url(icon-512.png?v=3) center 34%/cover;display:flex;flex-direction:column;justify-content:flex-end}
-body[data-v=s] header>svg{display:none}
-body[data-v=s] header h1,body[data-v=s] header p{position:relative;padding:0 18px;text-shadow:0 2px 8px #000c}
+body[data-v=s] header{display:flex;flex-direction:column;justify-content:flex-end;padding:0}
+body[data-v=s] header h1,body[data-v=s] header p{position:relative;z-index:1;padding:0 18px;text-shadow:0 2px 8px #000c}
 body[data-v=s] header h1{font-size:2rem;font-weight:900}body[data-v=s] header p{padding-bottom:14px;font-weight:600}
-body[data-v=s] header::after{content:"";position:absolute;inset:55% 0 0;background:linear-gradient(transparent,#08140fcc)}
-body[data-v=s] header h1,body[data-v=s] header p{z-index:1}
 body:not([data-v=s]) header{display:flex;align-items:center;gap:12px}
 body:not([data-v=s]) header::before{content:"";width:46px;height:46px;border-radius:50%;background:url(icon-192.png?v=3) center/cover;border:2px solid #fff;flex:none}
 h2{font-size:1.2rem;font-weight:800;display:flex;align-items:center;gap:8px}h2::before{content:"";width:5px;height:1.1em;border-radius:3px;background:linear-gradient(#e0a526,#e07a26)}
@@ -1236,10 +1232,9 @@ render();view(document.body.dataset.v||'s');
 <style>
 /* v54 : le cycliste en fond */
 :root{color-scheme:dark!important;--bg:#00111a!important;--s:#0f211f!important;--t:#eef6f2!important;--m:#b4c7be!important;--l:#2c3e36!important;--a:#6fd3ab!important;--on:#06140f!important;--w:#f5ad76!important}
-body{background:#00111a}
+body{background:transparent}
 body::before{content:"";position:fixed;left:0;right:0;top:20px;margin:auto;width:min(100vw,40rem);aspect-ratio:1;background:url(icon-512.png?v=3) center/cover;z-index:-1;pointer-events:none;-webkit-mask-image:radial-gradient(closest-side,#000 82%,transparent);mask-image:radial-gradient(closest-side,#000 82%,transparent)}
 body[data-v=s] header{height:375px;background:none;box-shadow:none}
-body[data-v=s] header::after{display:none}
 body:not([data-v=s])::before{opacity:.28}
 body[data-v=s]::before{top:0}
 body:not([data-v=s]) header{background:#0f3a2ccc}

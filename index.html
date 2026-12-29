@@ -195,7 +195,7 @@ $('rest').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text
   if(!good)throw 0;
   const num=a=>Array.isArray(a)&&a.every(Number.isFinite);
   for(const[k,r]of Object.entries(j.routes||{}))if(/^\d{4}-\d\d-\d\d$/.test(k)&&!ROUTES[k]&&r?.st&&num(r.st.prof)&&num([r.st.km,r.st.up,r.st.mid,r.st.steep,r.st.wall])&&Array.isArray(r.pts)&&r.pts.every(num))ROUTES[k]={key:k,name:'',cad:[],hr:Number(r.hr)||135,pts:r.pts,st:r.st};
-  gardeRoutes();if(j.plan&&j.plan.dispo){plan={...j.plan,...plan,forme:{...j.plan.forme,...plan.forme},ressenti:{...j.plan.ressenti,...plan.ressenti},seances:{...j.plan.seances,...plan.seances},poids:{...j.plan.poids,...plan.poids},dispo:{...j.plan.dispo,...plan.dispo},obj:plan.obj||(['vam','endu','bike'].includes(j.plan.obj)?j.plan.obj:'vam')};try{localStorage.setItem('cyclocoach_plan',JSON.stringify(plan))}catch(e){}}let n=0;j.rides.forEach(r=>{if(add(r))n++});rides.sort((a,b)=>a.start-b.start);
+  gardeRoutes();if(j.plan&&j.plan.dispo){plan={...j.plan,...plan,forme:{...j.plan.forme,...plan.forme},ressenti:{...j.plan.ressenti,...plan.ressenti},seances:{...j.plan.seances,...plan.seances},poids:{...j.plan.poids,...plan.poids},dispo:{...j.plan.dispo,...plan.dispo},blocs:{...j.plan.blocs,...plan.blocs},...(plan.adapt?.length?{}:Object.fromEntries(['delta','vol','adapt','evalue'].filter(k=>j.plan[k]!==undefined).map(k=>[k,k==='evalue'?{...j.plan[k],...plan[k]}:j.plan[k]]))),obj:plan.obj||(['vam','endu','bike'].includes(j.plan.obj)?j.plan.obj:'vam')};try{localStorage.setItem('cyclocoach_plan',JSON.stringify(plan))}catch(e){}}let n=0;j.rides.forEach(r=>{if(add(r))n++});rides.sort((a,b)=>a.start-b.start);
   $('msg').textContent=n+' sortie(s) restaurée(s).'+(store()?'':' Enregistrement impossible sur ce navigateur.');render()
  }catch(x){$('msg').textContent='Ce fichier n’est pas une sauvegarde CycloCoach.'}e.target.value=''};
 (window.claude?window.claude.use('downloads'):Promise.resolve({save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click()}})).then(dl=>{if(!dl)return;$('save').hidden=false;$('save').onclick=async()=>{
@@ -240,7 +240,7 @@ function sessions(){
   s.name={climb:'Montées (VAM)',endu:'Endurance',long:'Sortie longue',easy:'Récupération'}[type];
   const vs=VAR[type],va=vs[(wk+count)%(light?1:vs.length)];s.name=`${PREFIX[type]} : ${va[0]}${light?' (semaine allégée)':''}`;s.steps=light?'Semaine allégée : reste facile, sans forcer.':va[1];
   s.hr={climb:'140 à 150 bpm dans les côtes',endu:'135 bpm maximum',long:'135 bpm maximum',easy:'122 bpm maximum'}[type];
-  s.why=`${{climb:'But : monter plus vite à cardio maîtrisé.',endu:'But : consolider ton endurance.',long:'But : préparer les longues distances.',easy:'But : récupérer en tournant les jambes.'}[type]} ${goal.why} Ta plus longue sortie extérieure des 6 dernières semaines dure ${dur(long*3600)}, ta vitesse sur 3 mois est de ${fr(v,1)} km/h et ta VAM en 5-6 % de ${fr(st.c[3].vam)} m/h.${tired?' Ta charge des 7 derniers jours est élevée : volume réduit.':''}`;
+  s.why=`${{climb:'But : monter plus vite à cardio maîtrisé.',endu:'But : consolider ton endurance.',long:'But : préparer les longues distances.',easy:'But : récupérer en tournant les jambes.'}[type]} ${goal.why} Ta plus longue sortie extérieure des 6 dernières semaines dure ${dur(long*3600)}, ta vitesse sur 3 mois est de ${fr(v,1)} km/h et ta VAM en 3-4 % de ${fr(st.c[3].vam)} m/h.${tired?' Ta charge des 7 derniers jours est élevée : volume réduit.':''}`;
   s.tech=type==='climb'?'Change de vitesse avant la pente, monte assis, mains souples, sans sprint en haut.':'Régularité, vitesse souple, boire avant la soif.';
   s.why+=' Contenu : '+s.steps;out.push(s)}
  return out}
@@ -251,7 +251,7 @@ function choose(){
  const a=between(90,0),b=between(180,90),long=Math.max(0,...between(42,0).map(r=>r.dist)),best=Math.max(0,...between(180,0).map(r=>r.dist));
  if(long<.6*best)return{k:'endu',n:'Retrouver ton endurance',why:`Ta plus longue sortie récente fait ${fr(long/1000)} km, contre ${fr(best/1000)} km sur 6 mois.`};
  const va=a.length?stats(a).c[3].vam:NaN,vb=b.length?stats(b).c[3].vam:NaN;
- return{k:'vam',n:'Monter plus vite (VAM)',why:isFinite(va)&&isFinite(vb)?`Ta VAM en 5-6 % est de ${fr(va)} m/h sur 3 mois, contre ${fr(vb)} m/h les 3 mois précédents.`:'Les côtes sont ton axe de travail actuel ; les données de comparaison manquent encore.'}}
+ return{k:'vam',n:'Monter plus vite (VAM)',why:isFinite(va)&&isFinite(vb)?`Ta VAM en 3-4 % est de ${fr(va)} m/h sur 3 mois, contre ${fr(vb)} m/h les 3 mois précédents.`:'Les côtes sont ton axe de travail actuel ; les données de comparaison manquent encore.'}}
 function goalCard(){const g=choose(),e=plan.event||{},f=(id,type,label,v)=>`<p>${label}<br><input id="${id}" type="${type}" value="${esc(v??'')}" style="font:inherit;width:100%;box-sizing:border-box"></p>`;
  return`<div id="goal"><h2>Objectif proposé par le coach : ${esc(g.n)}</h2><p>${esc(g.why)}</p><details><summary>${event()?'Modifier mon événement':'Ajouter un événement (cyclosportive…)'}</summary>${f('evn','text','Nom',e.n)}${f('evd','date','Date',e.d)}${f('evk','number','Distance (km)',e.km)}${f('evu','number','D+ (m)',e.up)}<button id="evok">Enregistrer</button> ${plan.event?'<button id="evdel">Supprimer</button>':''}</details></div>`}
 function readGpx(txt){
@@ -281,7 +281,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 56</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 57</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -313,12 +313,13 @@ async function meteo(k,h){
  if(navigator.onLine===false)throw 0;
  const j=await(await fetch(u,{cache:'no-store'})).json(),q=j.hourly,i=+h.slice(0,2);
  return`${k.slice(8)}/${k.slice(5,7)} à ${i} h (${gpxStart[k]?'départ du GPX':'Lisieux'}) : ${fr(q.temperature_2m[i])} °C, pluie ${fr(q.precipitation_probability[i])} %, vent ${fr(q.wind_speed_10m[i])} km/h, rafales ${fr(q.wind_gusts_10m[i])} km/h.${q.temperature_2m[i]<=3?' Risque de verglas : prudence, reporte si la route brille.':''} Consulté le ${new Date().toLocaleString('fr-FR')} (source Open-Meteo).`}
+function lignesCadence(){try{return[['Endurance','endu'],['Montées','climb']].map(([n,t])=>`<p class="m">${n} : ${(plan.fige?plan.fige.map(c=>`${c-3}-${c+3}`):grille(t)).join(', ')}</p>`).join('')}catch(e){return''}}
 function extras(){
  const w=Object.entries(plan.poids||{}).filter(x=>x[1]>0).sort(),j=plan.journal||[];
  const lo=Math.min(...w.map(x=>+x[1]))-1,hi=Math.max(...w.map(x=>+x[1]))+1;
  return`<h2>Poids</h2><p><input id="kg" type="number" step="0.1" min="40" max="200" placeholder="kg" style="width:6rem;font:inherit"> <button id="addkg">Noter aujourd’hui</button></p>
  ${w.length>1?`<svg viewBox="0 0 300 80" width="100%" aria-label="Courbe de poids"><polyline fill="none" stroke="var(--a)" stroke-width="3" points="${w.map((x,i)=>`${i*300/(w.length-1)},${80-(x[1]-lo)/(hi-lo)*80}`).join(' ')}"/></svg>`:''}<p class="m">${w.slice(-6).map(x=>`${esc(x[0])} : ${fr(+x[1],1)} kg`).join('<br>')}</p>
- <details><summary>Réglages de cadence du coach</summary>${j.map(x=>`<p class="m">${esc(x.d)} : ${x.g.map(Number).join(', ')}</p>`).reverse().join('')}<p class="m">Valeurs centrales, du plat à 11 % et plus.${plan.fige?' Réglage figé.':''}</p>${plan.fige?'<button id="auto">Reprendre le réglage automatique</button>':j.length>1?'<button id="undo">Annuler le dernier ajustement</button>':''}</details>`}
+ <details><summary>Réglages de cadence du coach</summary>${lignesCadence()}<p class="m">Plages de tr/min, du plat à 11 % et plus.${plan.fige?' Réglage figé.':''}</p>${plan.fige?'<button id="auto">Reprendre le réglage automatique</button>':''}</details>`}
 const coach0=coach;
 coach=()=>{journal();coach0();
  for(const d of $('coach').querySelectorAll('details[data-k]')){const k=d.dataset.k;d.insertAdjacentHTML('beforeend',`<p>Départ <input type="time" value="09:00" data-h="${k}" style="font:inherit"> <button data-meteo="${k}">Météo</button></p><p role="status" data-out="${k}"></p>`)}
@@ -422,7 +423,7 @@ openRide=async function(free){
  $('ride').hidden=false;sensorUI();R.ui=setInterval(sensorUI,2000);reconnect();
  try{await leaflet();R.map=L.map('map',{zoomControl:false}).setView([49.146,.226],13);R.map.attributionControl.setPosition('topright');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(R.map);
   if(saved){const l=L.polyline(saved.pts.map(p=>[p[0]/RAD,p[1]/RAD]),{color:'#d9480f',weight:6}).addTo(R.map);R.map.fitBounds(l.getBounds())}
-  R.me=L.circleMarker([49.146,.226],{radius:9,color:'#fff',fillColor:'#1c7ed6',fillOpacity:1,weight:3}).addTo(R.map)}catch(e){if($('map'))$('map').textContent='Carte indisponible sans connexion.'}};
+  R.me=L.circleMarker([49.146,.226],{radius:9,color:'#fff',fillColor:'#1c7ed6',fillOpacity:1,weight:3}).addTo(R.map)}catch(e){if($('map'))Object.assign($('map'),{textContent:'Carte indisponible sans connexion.'}).style.padding='80px 12px 0'}};
 function position(p){if(!R)return;const c=p.coords,pos=[c.latitude*RAD,c.longitude*RAD],alt=c.altitude??0,l=R.track.at(-1);
  if(c.accuracy>40)return;const d=l?metres(l,pos):0;if(l&&d<5)return;R.dist+=d;R.track.push([...pos,alt,R.dist,p.timestamp]);
  if(R.route.pts.length){const x=locate(R.route.pts,pos,R.last);R.last=x[0];R.off=x[1]>60}
@@ -870,6 +871,7 @@ parle=t=>{if(R?.bloc&&t.startsWith('Cible'))return;parle2(t)};
 const open9=openRide;
 openRide=async f=>{const k=f?iso(new Date()):choisi,p=open9(f);
  if(R){const s=(sessions()||[]).find(x=>x.key===k);R.seanceBloc=s?.blocs||null;
+  if(f&&s?.type)R.route.hr=HRMAX[s.type];
   if(plan.blocs?.[k]?.reps.length>=plan.blocs?.[k]?.n)R.seanceBloc=null;
   if(R.seanceBloc){bouton(R.seanceBloc);
    if(formeOk()===null)$('r-bloc').insertAdjacentHTML('beforebegin','<button id="r-ok" style="width:100%;margin-bottom:8px">✓ Forme OK : bon sommeil, jambes fraîches, aucune douleur</button>');layout()}}
@@ -1132,7 +1134,7 @@ function montees(rec){
  const P=[];let d0=null;
  for(const r of rec){const a=r[78]??r[2];if(r[253]===undefined||r[5]===undefined||a===undefined||r[0]===undefined||r[1]===undefined)continue;
   if(Math.abs(r[0])>=2147483647)continue;
-  P.push({t:r[253],d:r[5]/100,a:a/5-500,la:r[0]*180/2147483648,lo:r[1]*180/2147483648,c:r[4],h:r[3]})}
+  P.push({t:r[253],d:r[5]/100,a:a/5-500,la:(r[0]|0)*180/2147483648,lo:(r[1]|0)*180/2147483648,c:r[4],h:r[3]})}
  const alt=P.map((q,i)=>{const w=P.slice(Math.max(0,i-4),i+5);return w.reduce((m,x)=>m+x.a,0)/w.length});
  const out=[];let bas=0,haut=0;
  const garder=()=>{let s=bas;while(s<haut&&(alt[s+10]??1e9)-alt[s]<(P[Math.min(s+10,haut)].d-P[s].d)*.015)s++;
@@ -1157,8 +1159,9 @@ const certitude=(n,quoi)=>`<span class="sur">${n>=5?'Solide':n>=2?'Tendance':'À
 const sorties52=()=>rides.filter(r=>r.dist>=100);
 const vam=m=>m.g/m.t*3600;
 function groupes(){
- const G=[];for(const r of sorties52())if(!r.indoor)for(const m of r.cl||[]){
-  const x=G.find(g=>metres(g.ref.a,m.a)<=100&&metres(g.ref.b,m.b)<=100&&Math.abs(g.ref.l-m.l)/g.ref.l<=.15);
+ const G=[];for(const r of sorties52())if(!r.indoor)for(const v of r.cl||[]){
+  const est=p=>[p[0],p[1]>180?p[1]-360:p[1]],m={...v,a:est(v.a),b:est(v.b)},loin=(p,q)=>metres([p[0]*RAD,p[1]*RAD],[q[0]*RAD,q[1]*RAD]);
+  const x=G.find(g=>loin(g.ref.a,m.a)<=100&&loin(g.ref.b,m.b)<=100&&Math.abs(g.ref.l-m.l)/g.ref.l<=.15);
   const e={...m,start:r.start};if(x){if(x.e.at(-1).start!==r.start)x.e.push(e)}else G.push({ref:m,e:[e]})}
  return G.filter(g=>g.e.length>1).sort((a,b)=>b.e.at(-1).start-a.e.at(-1).start)}
 const jj=t=>new Date(t*1000).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'});

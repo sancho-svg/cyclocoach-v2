@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 71</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 72</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1602,7 +1602,7 @@ const coach69=coach;coach=()=>{coach69();for(const s of sessions()||[]){const d=
  f.insertAdjacentHTML('beforebegin',`<p><button type="button" data-proposer="${s.key}" style="width:100%">🧭 Proposer 3 parcours</button></p><div class="prop"></div>`);if(PROPOS[s.key]){d.querySelector('[data-proposer]').hidden=true;montrer(s.key)}}};
 coach();view(document.body.dataset.v||'s');
 </script>
-<style>.fleche{background:none;border:0;pointer-events:none}.parc .forme .sens,.apercu .sens{fill:#fff;stroke:#10241c;stroke-width:.7}.apercu{display:block;text-align:center;margin:8px 0}.apercu .forme{display:block;margin:0 auto;width:100%;max-width:280px;aspect-ratio:1}.apercu small{display:block}.apercu .forme polyline{fill:none;stroke:var(--a);stroke-width:2;stroke-linejoin:round}</style>
+<style>.efforts{margin:10px 0;line-height:1.5}.fleche{background:none;border:0;pointer-events:none}.parc .forme .sens,.apercu .sens{fill:#fff;stroke:#10241c;stroke-width:.7}.apercu{display:block;text-align:center;margin:8px 0}.apercu .forme{display:block;margin:0 auto;width:100%;max-width:280px;aspect-ratio:1}.apercu small{display:block}.apercu .forme polyline{fill:none;stroke:var(--a);stroke-width:2;stroke-linejoin:round}</style>
 <script>
 /* v70 : flèches de sens de marche, sur la carte de guidage et sur les aperçus des parcours */
 /* points espacés régulièrement le long d'une ligne [x,y] de l'écran, avec la direction à cet endroit */
@@ -1669,10 +1669,20 @@ gene=cote=>{const base=gene71(cote),r=R.route.pts;
  const m=b.on*allure().plat,h=R.profil.h,fin=r.at(-1)[3];
  if(descente(h,d,m)>.15)for(let x=d+200;x+m<=fin;x+=200)if(descente(h,x,m)<=.15)return'descente à venir, on attend';
  return base};
-const coach71=coach;coach=()=>{coach71();for(const s of sessions()||[]){const r=ROUTES[s.key],d=$('coach').querySelector(`details[data-k="${s.key}"]`),M=s.blocs&&MODELES[s.blocs.kind];
- if(!M?.cote||!r?.pts?.length||!d)continue;const liste=montees(r.pts),choix=[];let depuis=5000;
- for(let i=0;i<s.blocs.n;i++){const c=viser(liste,depuis,s.blocs.on,s.blocs.n-i);if(!c)break;choix.push(c);depuis=c.b+(s.blocs.off||0)*5}
- d.querySelector('input[data-gpx]')?.closest('p')?.insertAdjacentHTML('beforebegin',`<p><b>${s.blocs.n>1?'Côtes prévues':'Côte prévue'} sur ce parcours</b><br>${choix.length?choix.map((c,i)=>`${s.blocs.n>1?'Effort '+(i+1)+' : ':''}au km ${fr(c.de/1000,1)}, ${nomCote(c)}${c.q<.9?' (plus courte que l’effort)':''}`).join('<br>')+(choix.length<s.blocs.n?`<br>Seulement ${choix.length} côte(s) adaptée(s) pour ${s.blocs.n} efforts.`:''):'Aucune côte assez longue : choisis de préférence un autre parcours.'}</p>`)}};
+/* kilomètres prévus pour chaque effort, affichés avant la sortie : mêmes règles que le déclenchement en route */
+function prevus(s,pts){const M=MODELES[s.blocs.kind],{n,on,off}=s.blocs,v=allure().plat,fin=pts.at(-1)[3],out=[];let d=15*60*v*.92;
+ const h=profilPas(pts),liste=M.cote?montees(pts):[];
+ for(let i=0;i<n;i++){
+  if(M.cote){const c=viser(liste,d,on,n-i);if(!c)break;const m=Math.min(c.b-c.de,on*vitesseCote(c));out.push({a:c.de,b:c.de+m,t:`${nomCote(c)}${c.q<.9?' (côte plus courte que l’effort)':''}`});d=c.de+m+(off||0)*v*.8}
+  else{const m=on*v;let x=d;if(descente(h,x,m)>.15)for(let y=x+200;y+m<=fin;y+=200)if(descente(h,y,m)<=.15){x=y;break}
+   if(x+m*.5>fin)break;out.push({a:x,b:Math.min(fin,x+m),t:''});d=x+m+(off||0)*v*.85}}
+ return out}
+function carteEfforts(s,r){const M=MODELES[s.blocs.kind],l=prevus(s,r.pts),km=x=>fr(x/1000,1),n=s.blocs.n;
+ return`<div class="efforts"><b>${esc(M.nom)} : où ${n>1?'se feront tes efforts':'se fera ton effort'}</b><br>${l.length?l.map((e,i)=>`${n>1?'Effort '+(i+1)+' : ':''}vers le km ${km(e.a)}, jusqu’au km ${km(e.b)}${e.t?' · '+e.t:''}`).join('<br>'):M.cote?'Aucune côte assez longue : choisis de préférence un autre parcours.':'Parcours trop court pour placer l’effort après l’échauffement.'}${l.length&&l.length<n?`<br>Seulement ${l.length} effort(s) sur ${n} trouvent leur place sur ce parcours.`:''}${l.length&&!M.cote?'<br><small>Estimation d’après ta vitesse habituelle.</small>':''}</div>`}
+const coach71=coach;coach=()=>{coach71();const c=$('coach');(sessions()||[]).forEach((s,i)=>{const r=ROUTES[s.key],d=c.querySelector(`details[data-k="${s.key}"]`);
+ if(!s.blocs||!r?.pts?.length||!d)return;const html=carteEfforts(s,r);
+ d.querySelector('input[data-gpx]')?.closest('p')?.insertAdjacentHTML('beforebegin',html);
+ if(!i)c.querySelector('.hero')?.insertAdjacentHTML('beforeend',html)})};
 coach();
 </script>
 </body></html>

@@ -1396,7 +1396,7 @@ $('fit').addEventListener('change',async e=>{const F=[...e.target.files];let rat
   try{await dbDo('readwrite',s=>s.put({nom:f.name,b},cleFit(start)));gardes.add(cleFit(start))}catch(x){rates++}}
  gardeEtat=rates?`${rates} fichier(s) non gardé(s) : mémoire du téléphone insuffisante.`:'';
  while(/Analyse de/.test($('msg').textContent))await new Promise(ok=>setTimeout(ok,300));
- coach();view(document.body.dataset.v||'s');annoncer(dedoublonner())});
+ render();coach();view(document.body.dataset.v||'s');annoncer(dedoublonner())});
 async function relire(){const l=rides.filter(r=>r.an!==AN&&gardes.has(cleFit(r.start)));if(!l.length)return 0;let n=0;
  for(const r of l){try{const x=await dbDo('readonly',s=>s.get(cleFit(r.start))),i=rides.findIndex(q=>q.start===r.start);
    if(i>=0){rides[i]=analyse(parseFit(x.b),x.nom);n++}}catch(e){}
@@ -1406,8 +1406,9 @@ const coach61=coach;coach=()=>{coach61();if(!rides.length)return;const n=rides.f
  const sans=rides.filter(r=>!gardes.has(cleFit(r.start))),avant=sans.filter(manuelle).length,reste=sans.filter(r=>!manuelle(r));
  $('coach').insertAdjacentHTML('beforeend',`<div class="vr card2" id="mes-fit"><h2>Mes fichiers FIT</h2><p><b>${n} sortie${n>1?'s':''}</b> ${n>1?'ont leur':'a son'} fichier gardé dans le téléphone.</p>${avant?`<p class="m">${avant} sortie${avant>1?'s':''} saisie${avant>1?'s':''} sans fichier (avant ton compteur) : rien à faire.</p>`:''}${reste.length?`<p>Il manque le fichier de ${reste.length} sortie${reste.length>1?'s':''} : importe-le${reste.length>1?'s':''} une dernière fois.</p><details><summary>Voir lesquelles</summary>${reste.reverse().map(r=>`<p class="m">${date(r)} : ${fr(r.dist/1000,1)} km, ${fr(r.gain)} m<br><small>${esc(r.name||'')}</small></p>`).join('')}</details>`:'<p class="m">Tu n’as plus qu’à importer tes nouvelles sorties.</p>'}${gardeEtat?`<p role="status">${gardeEtat}</p>`:''}<p class="m">Les fichiers ne sont pas dans la sauvegarde.</p></div>`)};
 /* saisie à la main, ou antérieure au premier fichier du compteur */
-function manuelle(r){if(gardes.has(cleFit(r.start)))return false;const t=[...gardes].map(k=>+k.slice(4));return!/\.fit$/i.test(r.name||'')||(t.length>0&&r.start<Math.min(...t))}
-inventaire().then(async()=>{await relire();coach();view(document.body.dataset.v||'s');setTimeout(()=>annoncer(dedoublonner()))});
+function manuelle(r){if(gardes.has(cleFit(r.start)))return false;/* compteur Dura : sorties antérieures au 10 novembre 2025 notées à la main */
+ return!/\.fit$/i.test(r.name||'')||r.start<Date.UTC(2025,10,10)/1000}
+inventaire().then(async()=>{await relire();render();coach();view(document.body.dataset.v||'s');setTimeout(()=>annoncer(dedoublonner()))});
 </script>
 <script>
 /* v62 : partage depuis COROS, sauvegarde après import, carte préparée toute seule, retour Android, confirmations */

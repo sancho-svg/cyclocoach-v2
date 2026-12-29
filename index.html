@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CycloCoach</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#1d6b4f">
+<meta name="theme-color" content="#00111a">
 <meta name="claude:search" content="Carnet d’analyse de sorties vélo : import de fichiers FIT, bilan par sortie et par classe de pente, progression et sauvegarde.">
 <style>
 :root{color-scheme:light;--bg:#f3f6f4;--s:#fff;--t:#14261f;--m:#56685f;--l:#d5ded9;--a:#1d6b4f;--on:#fff;--w:#a34e12;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
@@ -282,7 +282,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 53</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 54</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1233,4 +1233,17 @@ const coach52=coach;coach=()=>{coach52();const c=$('coach'),p=priorite();
  c.insertAdjacentHTML('beforeend',blocZones())};
 render();view(document.body.dataset.v||'s');
 </script>
+<style>
+/* v54 : le cycliste en fond */
+:root{color-scheme:dark!important;--bg:#00111a!important;--s:#0f211f!important;--t:#eef6f2!important;--m:#b4c7be!important;--l:#2c3e36!important;--a:#6fd3ab!important;--on:#06140f!important;--w:#f5ad76!important}
+body{background:#00111a}
+body::before{content:"";position:fixed;left:0;right:0;top:20px;margin:auto;width:min(100vw,40rem);aspect-ratio:1;background:url(icon-512.png?v=3) center/cover;z-index:-1;pointer-events:none;-webkit-mask-image:radial-gradient(closest-side,#000 82%,transparent);mask-image:radial-gradient(closest-side,#000 82%,transparent)}
+body[data-v=s] header{height:375px;background:none;box-shadow:none}
+body[data-v=s] header::after{display:none}
+body:not([data-v=s])::before{opacity:.28}
+body[data-v=s]::before{top:0}
+body:not([data-v=s]) header{background:#0f3a2ccc}
+.card2,#coach>details,#coach>p.card,#bilan details,#goal,#out .an,#coach .an{background:#0f211fe8}
+button,.btn{background:#0f211fd9}
+</style>
 </body></html>

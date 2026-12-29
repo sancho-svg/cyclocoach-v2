@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 69</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 70</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1601,5 +1601,36 @@ $('coach').addEventListener('click',async e=>{const t=e.target.closest('button')
 const coach69=coach;coach=()=>{coach69();for(const s of sessions()||[]){const d=$('coach').querySelector(`details[data-k="${s.key}"]`),f=d?.querySelector('input[data-gpx]')?.closest('p');if(!f||!s.km)continue;
  f.insertAdjacentHTML('beforebegin',`<p><button type="button" data-proposer="${s.key}" style="width:100%">🧭 Proposer 3 parcours</button></p><div class="prop"></div>`);if(PROPOS[s.key]){d.querySelector('[data-proposer]').hidden=true;montrer(s.key)}}};
 coach();view(document.body.dataset.v||'s');
+</script>
+<style>.fleche{background:none;border:0;pointer-events:none}.parc .forme .sens,.apercu .sens{fill:#fff;stroke:#10241c;stroke-width:.7}.apercu{display:block;text-align:center;margin:8px 0}.apercu .forme{display:block;margin:0 auto;width:100%;max-width:280px;aspect-ratio:1}.apercu small{display:block}.apercu .forme polyline{fill:none;stroke:var(--a);stroke-width:2;stroke-linejoin:round}</style>
+<script>
+/* v70 : flèches de sens de marche, sur la carte de guidage et sur les aperçus des parcours */
+/* points espacés régulièrement le long d'une ligne [x,y] de l'écran, avec la direction à cet endroit */
+function jalons(l,pas){const out=[];let reste=pas/2;
+ for(let i=1;i<l.length;i++){const[x0,y0]=l[i-1],[x1,y1]=l[i],d=Math.hypot(x1-x0,y1-y0);if(!d)continue;
+  while(reste<=d){const t=reste/d,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;
+   let j=i,av=d*(1-t);while(av<pas/6&&j<l.length-1){j++;av+=Math.hypot(l[j][0]-l[j-1][0],l[j][1]-l[j-1][1])}
+   out.push({x,y,i,t,a:Math.atan2(l[j][1]-y,l[j][0]-x)*180/Math.PI});reste+=pas}
+  reste-=d}
+ return out}
+function flechesCarte(map,pts){const ll=pts.map(p=>[p[0]/RAD,p[1]/RAD]),couche=L.layerGroup().addTo(map);
+ const dessine=()=>{if(!R||R.map!==map)return;couche.clearLayers();const z=map.getZoom(),vue=map.getBounds().pad(.6),pris=[];
+  const px=ll.map(q=>{const p=map.project(q,z);return[p.x,p.y]});
+  for(const f of jalons(px,70)){const pos=map.unproject([f.x,f.y],z);if(!vue.contains(pos))continue;
+   /* aller-retour : deux flèches opposées ne se superposent pas */
+   if(pris.some(q=>Math.hypot(q[0]-f.x,q[1]-f.y)<24))continue;pris.push([f.x,f.y]);
+   L.marker(pos,{interactive:false,keyboard:false,icon:L.divIcon({className:'fleche',iconSize:[20,20],iconAnchor:[10,10],html:`<svg width="20" height="20" viewBox="-10 -10 20 20" style="transform:rotate(${f.a.toFixed(0)}deg)"><path d="M-6,-7L7,0L-6,7L-2,0Z" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/></svg>`})}).addTo(couche)}};
+ map.on('moveend zoomend',dessine);dessine()}
+const open70=openRide;
+openRide=async f=>{const p=open70(f),moi=R;await p;if(R&&R===moi&&R.map&&R.route.pts.length>1&&window.L)try{flechesCarte(R.map,R.route.pts)}catch(e){console.error(e)}};
+formeDe=g=>{const la=g.pts.map(q=>q[0]),lo=g.pts.map(q=>q[1]),c=Math.cos(la[0]),x0=Math.min(...lo),x1=Math.max(...lo),y0=Math.min(...la),y1=Math.max(...la),k=90/Math.max((x1-x0)*c,y1-y0,1e-9);
+ const xy=g.pts.filter((q,i)=>!(i%Math.ceil(g.pts.length/300))||i===g.pts.length-1).map(q=>[5+(q[1]-x0)*c*k+(90-(x1-x0)*c*k)/2,95-(q[0]-y0)*k-(90-(y1-y0)*k)/2]);
+ const long=xy.reduce((s,q,i)=>i?s+Math.hypot(q[0]-xy[i-1][0],q[1]-xy[i-1][1]):0,0),pris=[];
+ const fl=jalons(xy,Math.max(16,long/12)).filter(f=>!pris.some(q=>Math.hypot(q[0]-f.x,q[1]-f.y)<7)&&pris.push([f.x,f.y]))
+  .map(f=>`<path class="sens" d="M-3,-3.5L3.5,0L-3,3.5L-1,0Z" transform="translate(${f.x.toFixed(1)} ${f.y.toFixed(1)}) rotate(${f.a.toFixed(0)})"/>`).join('');
+ return`<svg class="forme" viewBox="0 0 100 100" role="img" aria-label="Forme du parcours avec le sens de marche"><polyline points="${xy.map(q=>q.map(v=>v.toFixed(1))).join(' ')}"/>${fl}<circle cx="${xy[0][0].toFixed(1)}" cy="${xy[0][1].toFixed(1)}" r="4" fill="#f0654a"/></svg>`};
+const coach70=coach;coach=()=>{coach70();for(const s of sessions()||[]){const r=ROUTES[s.key],d=$('coach').querySelector(`details[data-k="${s.key}"]`);if(!r?.pts?.length||!d)continue;
+ d.querySelector('input[data-gpx]')?.closest('p')?.nextElementSibling?.insertAdjacentHTML('beforeend',`<span class="apercu">${formeDe(r)}<small class="m">Point rouge : départ. Les flèches donnent le sens.</small></span>`)}};
+coach();
 </script>
 </body></html>

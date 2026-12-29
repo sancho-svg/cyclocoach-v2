@@ -1,0 +1,46 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Antoine commentateur (essai)</title>
+<style>
+body{margin:0;background:#00111a;color:#eef6f2;font-family:system-ui,sans-serif;text-align:center;padding:16px}
+img{width:min(70vw,260px);border-radius:50%}
+h1{font-size:1.4rem}button,select{font:inherit;background:#6fd3ab;color:#06140f;border:0;border-radius:14px;padding:14px 18px;font-weight:800}
+select{background:#0f211f;color:#eef6f2;font-weight:400;max-width:100%;margin-top:10px;padding:10px}
+#dit{min-height:6.5em;font-size:1.35rem;font-weight:700;line-height:1.35;margin:18px 0}
+.c{display:none;text-align:left;background:#0f211f;border-radius:16px;padding:12px 16px;margin:10px 0;border-left:7px solid #6fd3ab}
+.c.on{display:block;animation:e .5s}.c.w{border-color:#ff9f43}@keyframes e{from{transform:translateY(20px);opacity:0}}
+small{color:#b4c7be}
+</style>
+<img src="icon-512.png?v=3" alt="">
+<h1>🎙️ Sortie du 25 décembre</h1>
+<p><button id="go">▶ Écouter le commentaire</button><br><select id="voix" aria-label="Voix"></select></p>
+<div id="dit" aria-live="polite"></div>
+<div class="c" id="c1"><b>💪 Point fort</b><br>Cadence : 88 tr/min au début, 91 à la fin.</div>
+<div class="c" id="c2"><b>⛰️ Le moment de la sortie</b><br>Côte de 3,0 km à 3 % : 11 min 25.</div>
+<div class="c w" id="c3"><b>⚠️ À travailler</b><br>Cœur : 149 bpm de moyenne dans la côte.</div>
+<div class="c" id="c4"><b>🎯 Le défi</b><br>La même côte, à 145 bpm de moyenne au maximum.</div>
+<p><small>Page d’essai. La voix est celle de ton téléphone.</small></p>
+<script>
+const T=[
+['Mesdames et messieurs, bonsoir ! Nous sommes le 25 décembre, et pendant que certains digèrent la dinde, notre homme est sur son vélo !'],
+['Trente kilomètres et demi, deux cent trente-deux mètres de dénivelé, une heure vingt-sept. Joli cadeau de Noël !'],
+['Et regardez ces jambes ! Quatre-vingt-huit tours par minute au début, quatre-vingt-onze à la fin ! Il ne faiblit pas, il accélère !',1,1],
+['Le grand moment : la côte ! Trois kilomètres à trois pour cent. Il s’accroche, il mouline, et il bascule au sommet en onze minutes vingt-cinq !',2,1],
+['Mais attention, mon cher Laurent ! Cent quarante-neuf battements de moyenne dans la montée. Le cœur a parlé, il faut l’écouter.',3],
+['Votre défi, si vous l’acceptez : la même côte, sans dépasser cent quarante-cinq de moyenne. Moins fort, mais plus malin !',4],
+['Bravo, champion ! À très bientôt sur les routes du Pays d’Auge !',0,1]];
+const $=i=>document.getElementById(i),S=window.speechSynthesis;let audio,tour=0;
+const fr=()=>(S?.getVoices()||[]).filter(v=>v.lang.startsWith('fr'));
+function lister(){const v=fr();$('voix').innerHTML=v.length?v.map(x=>`<option>${x.name.replace(/</g,'')}</option>`).join(''):'<option>Voix automatique</option>';
+ let a='';try{a=localStorage.getItem('cyclocoach_voix')||''}catch(e){}const c=v.find(x=>x.name===a)||v.find(x=>/antoine/i.test(x.name));if(c)$('voix').value=c.name}
+lister();if(S)S.onvoiceschanged=lister;
+/* clameur du public : un bruit filtré qui monte puis retombe */
+function foule(){if(!audio)return;const d=2.2,n=audio.sampleRate*d,b=audio.createBuffer(1,n,audio.sampleRate),x=b.getChannelData(0);for(let i=0;i<n;i++)x[i]=Math.random()*2-1;
+ const s=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain(),t=audio.currentTime;s.buffer=b;f.type='bandpass';f.frequency.value=900;f.Q.value=.7;
+ g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.35,t+.5);g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f).connect(g).connect(audio.destination);s.start()}
+function lire(i,moi){if(moi!==tour)return;if(i>=T.length){$('go').textContent='↻ Réécouter';return}
+ const[t,carte,bravo]=T[i];$('dit').textContent=t;if(carte)$('c'+carte).classList.add('on');
+ let fini=false;const suite=()=>{if(fini||moi!==tour)return;fini=true;if(bravo)foule();setTimeout(()=>lire(i+1,moi),bravo?1400:500)};
+ if(!S||!fr().length){setTimeout(suite,t.length*65);return}
+ const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';const v=fr().find(x=>x.name===$('voix').value);if(v)u.voice=v;u.rate=1.08;u.pitch=1.05;u.onend=u.onerror=suite;S.speak(u)}
+$('go').onclick=()=>{S?.cancel();document.querySelectorAll('.c').forEach(c=>c.classList.remove('on'));try{audio??=new AudioContext();audio.resume()}catch(e){}foule();$('go').textContent='↻ Recommencer';const m=++tour;setTimeout(()=>lire(0,m),900)};
+</script></html>

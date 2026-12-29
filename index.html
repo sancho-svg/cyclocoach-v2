@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 72</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 73</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1602,7 +1602,7 @@ const coach69=coach;coach=()=>{coach69();for(const s of sessions()||[]){const d=
  f.insertAdjacentHTML('beforebegin',`<p><button type="button" data-proposer="${s.key}" style="width:100%">🧭 Proposer 3 parcours</button></p><div class="prop"></div>`);if(PROPOS[s.key]){d.querySelector('[data-proposer]').hidden=true;montrer(s.key)}}};
 coach();view(document.body.dataset.v||'s');
 </script>
-<style>.efforts{margin:10px 0;line-height:1.5}.fleche{background:none;border:0;pointer-events:none}.parc .forme .sens,.apercu .sens{fill:#fff;stroke:#10241c;stroke-width:.7}.apercu{display:block;text-align:center;margin:8px 0}.apercu .forme{display:block;margin:0 auto;width:100%;max-width:280px;aspect-ratio:1}.apercu small{display:block}.apercu .forme polyline{fill:none;stroke:var(--a);stroke-width:2;stroke-linejoin:round}</style>
+<style>.relief{display:block;width:100%;height:auto;margin:6px 0}.efforts{margin:10px 0;line-height:1.5}.fleche{background:none;border:0;pointer-events:none}.parc .forme .sens,.apercu .sens{fill:#fff;stroke:#10241c;stroke-width:.7}.apercu{display:block;text-align:center;margin:8px 0}.apercu .forme{display:block;margin:0 auto;width:100%;max-width:280px;aspect-ratio:1}.apercu small{display:block}.apercu .forme polyline{fill:none;stroke:var(--a);stroke-width:2;stroke-linejoin:round}</style>
 <script>
 /* v70 : flèches de sens de marche, sur la carte de guidage et sur les aperçus des parcours */
 /* points espacés régulièrement le long d'une ligne [x,y] de l'écran, avec la direction à cet endroit */
@@ -1677,10 +1677,17 @@ function prevus(s,pts){const M=MODELES[s.blocs.kind],{n,on,off}=s.blocs,v=allure
   else{const m=on*v;let x=d;if(descente(h,x,m)>.15)for(let y=x+200;y+m<=fin;y+=200)if(descente(h,y,m)<=.15){x=y;break}
    if(x+m*.5>fin)break;out.push({a:x,b:Math.min(fin,x+m),t:''});d=x+m+(off||0)*v*.85}}
  return out}
+/* relief du parcours avec les plages d’effort dessus */
+function reliefEfforts(pts,l){const h=profilPas(pts),fin=pts.at(-1)[3],lo=Math.min(...h),hi=Math.max(...h),amp=Math.max(60,hi-lo),
+ X=d=>(6+Math.min(fin,d)/fin*308).toFixed(1),Y=a=>(104-(a-lo)/amp*72).toFixed(1),ligne=(a,b)=>{const out=[];for(let i=Math.floor(a/50);i<=Math.min(h.length-1,Math.ceil(b/50));i++)out.push(`${X(i*50)},${Y(h[i])}`);return out};
+ const zones=l.map((e,i)=>{const q=ligne(e.a,e.b),m=(+X(e.a)+ +X(e.b))/2;return`<rect x="${X(e.a)}" y="24" width="${Math.max(2,X(e.b)-X(e.a)).toFixed(1)}" height="80" fill="#ffb020" opacity=".25"/>${q.length>1?`<polygon points="${X(e.a)},104 ${q.join(' ')} ${q.at(-1).split(',')[0]},104" fill="#ff9f1c"/>`:''}<circle cx="${m.toFixed(1)}" cy="13" r="8" fill="#ff9f1c"/><text x="${m.toFixed(1)}" y="16.5" text-anchor="middle" font-size="10" font-weight="700" fill="#10241c">${i+1}</text>`}).join('');
+ const pas=[1,2,5,10,20,50].find(k=>fin/1000/k<=6)||50;let axe='';for(let k=0;k*1000<=fin;k+=pas)axe+=`<text x="${X(k*1000)}" y="117" text-anchor="${k?'middle':'start'}" font-size="9" fill="currentColor" opacity=".7">${k}${k?'':' km'}</text>`;
+ return`<svg class="relief" viewBox="0 0 320 120" role="img" aria-label="Relief du parcours et plages d’effort"><polygon points="6,104 ${ligne(0,fin).join(' ')} 314,104" fill="var(--a)" opacity=".55"/>${zones}${axe}<text x="314" y="32" text-anchor="end" font-size="9" fill="currentColor" opacity=".7">alt. ${Math.round(lo)} à ${Math.round(hi)} m</text></svg>`}
 function carteEfforts(s,r){const M=MODELES[s.blocs.kind],l=prevus(s,r.pts),km=x=>fr(x/1000,1),n=s.blocs.n;
- return`<div class="efforts"><b>${esc(M.nom)} : où ${n>1?'se feront tes efforts':'se fera ton effort'}</b><br>${l.length?l.map((e,i)=>`${n>1?'Effort '+(i+1)+' : ':''}vers le km ${km(e.a)}, jusqu’au km ${km(e.b)}${e.t?' · '+e.t:''}`).join('<br>'):M.cote?'Aucune côte assez longue : choisis de préférence un autre parcours.':'Parcours trop court pour placer l’effort après l’échauffement.'}${l.length&&l.length<n?`<br>Seulement ${l.length} effort(s) sur ${n} trouvent leur place sur ce parcours.`:''}${l.length&&!M.cote?'<br><small>Estimation d’après ta vitesse habituelle.</small>':''}</div>`}
+ return`<div class="efforts"><b>${esc(M.nom)} : où ${n>1?'se feront tes efforts':'se fera ton effort'}</b>${reliefEfforts(r.pts,l)}${l.length?l.map((e,i)=>`${n>1?'Effort '+(i+1)+' : ':''}vers le km ${km(e.a)}, jusqu’au km ${km(e.b)}${e.t?' · '+e.t:''}`).join('<br>'):M.cote?'Aucune côte assez longue : choisis de préférence un autre parcours.':'Parcours trop court pour placer l’effort après l’échauffement.'}${l.length&&l.length<n?`<br>Seulement ${l.length} effort(s) sur ${n} trouvent leur place sur ce parcours.`:''}${l.length&&!M.cote?'<br><small>Estimation d’après ta vitesse habituelle.</small>':''}</div>`}
 const coach71=coach;coach=()=>{coach71();const c=$('coach');(sessions()||[]).forEach((s,i)=>{const r=ROUTES[s.key],d=c.querySelector(`details[data-k="${s.key}"]`);
  if(!s.blocs||!r?.pts?.length||!d)return;const html=carteEfforts(s,r);
+ d.querySelector('input[data-gpx]')?.closest('p')?.nextElementSibling?.querySelector('svg.prof')?.remove();
  d.querySelector('input[data-gpx]')?.closest('p')?.insertAdjacentHTML('beforebegin',html);
  if(!i)c.querySelector('.hero')?.insertAdjacentHTML('beforeend',html)})};
 coach();

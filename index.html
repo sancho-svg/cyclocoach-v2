@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 66</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 67</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1473,52 +1473,86 @@ $('coach').addEventListener('click',e=>{const k=e.target.dataset?.remettre;if(!k
 $('rest').addEventListener('change',()=>setTimeout(()=>annoncer(dedoublonner()),1500));
 </script>
 <script>
-/* v66 : le commentateur. L'application prépare le récit de la dernière sortie (avec son vrai profil), commentateur.html le joue. */
-const sortieRacontee=()=>rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).at(-1);
-async function profil(r,cote){try{const v=await dbDo('readonly',s=>s.get(cleFit(r.start)));if(!v)return null;
- const R=parseFit(v.b.slice(0)).rec.filter(q=>q[5]!==undefined&&(q[78]??q[2])!==undefined);if(R.length<20)return null;
- const tot=R.at(-1)[5]/100,P=[];let j=0;for(let i=0;i<=80;i++){while(j<R.length-1&&R[j][5]/100<tot*i/80)j++;P.push(Math.round((R[j][78]??R[j][2])/5-500))}
- let c=null;if(cote?.a){let best=0,bd=1e9;for(const q of R){if(q[0]===undefined)continue;const d=Math.hypot(q[0]*180/2147483648-cote.a[0],q[1]*180/2147483648-cote.a[1]);if(d<bd){bd=d;best=q[5]/100}}c=[best/tot,Math.min(1,(best+cote.l)/tot)]}
- return{P,c}}catch(e){return null}}
-async function recit(r){const n=Math.floor(r.start/3600),un=(...l)=>l[n%l.length],avant=sorties52().filter(x=>!x.indoor&&x.start<r.start),mois=avant.filter(x=>x.start>r.start-90*86400);
- const km=r.dist/1000,hr=r.ht?r.hr/r.ht:0,cad=r.cad/r.ct,zt=sum(r.z,x=>x),fort=zt?(r.z[3]+r.z[4])/zt:0,f=r.fin,moy=g=>mois.length?sum(mois,g)/mois.length:0;
- const d=new Date(r.start*1000),jour=d.toLocaleDateString('fr-FR',{day:'numeric',month:'long'}),quand=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}),noel=d.getMonth()===11&&d.getDate()===25;
- const cote=[...(r.cl||[])].filter(c=>c.l>=400&&c.t>0).sort((a,b)=>b.g-a.g)[0],pct=cote?cote.g/cote.l*100:0;
- const temps=s=>s>=3600?`${Math.floor(s/3600)} heure${s>=7200?'s':''} ${Math.floor(s%3600/60)}`:`${Math.floor(s/60)} minutes ${s%60}`;
- const record=cote&&cote.l>=1000&&cote.h<150&&avant.some(x=>x.cl?.length)&&vam(cote)>Math.max(0,...avant.flatMap(x=>(x.cl||[]).filter(c=>c.l>=1000).map(vam)));
- const pr=await profil(r,cote),c=pr?.c||(cote?[.45,.6]:null);
- /* point fort */
- let bon;
- if(f&&f.c3>=f.c1-2)bon=[`Cadence : ${f.c1} tr/min au début, ${f.c3} à la fin.`,['Et regardez ces jambes !',1.15,1.3],[`${f.c1} tours par minute au départ…`,.95,1],[`${f.c3} à l’arrivée !`,1.25,1.4],['Il ne faiblit pas !',1.3,1.45]];
- else if(mois.length&&km>1.2*moy(x=>x.dist)/1000)bon=[`${fr(km,1)} km, contre ${fr(moy(x=>x.dist)/1000)} d’habitude.`,['Quelle distance aujourd’hui !',1.25,1.35],['Une sortie de grand rouleur !',1.3,1.45]];
- else if(hr&&fort<.1)bon=[`${fr(hr)} bpm de moyenne.`,['Quelle maîtrise !',1.1,1.3],['Le cœur est resté sage du début à la fin !',1.15,1.15]];
- else if(mois.length&&r.gain>1.2*moy(x=>x.gain))bon=[`${fr(r.gain)} m de D+, contre ${fr(moy(x=>x.gain))} d’habitude.`,['Du dénivelé, encore du dénivelé !',1.25,1.3],['Un vrai grimpeur !',1.3,1.45]];
- else bon=[`${fr(km,1)} km de plus au compteur.`,['Il est sorti, il a roulé…',1,1.05],['et c’est déjà une victoire !',1.25,1.35]];
- /* à travailler, puis le défi qui va avec ; aucune phrase ne pousse à forcer */
- let mal=null,defi;
- if(fort>.3||cote?.h>=148){mal=[cote?.h>=148?`Cœur : ${cote.h} bpm de moyenne dans la côte.`:`Cœur : ${fr(fort*100)} % de la sortie au-dessus de 80 % du maximum.`,['Mais, mais, mais…',.8,.85],['le cœur est monté haut aujourd’hui.',1,.95],['Il faut l’écouter, mon cher Laurent.',1,.9]];
-  defi=[cote?.h>=148?`La même côte, à ${cote.h-4} bpm de moyenne au maximum.`:'Une sortie entière où tu peux parler.',['Moins fort, mais plus malin !',1.15,1.2]]}
- else if(f&&f.c3<=f.c1-5){mal=[`Cadence : ${f.c1} tr/min au début, ${f.c3} à la fin.`,['Mais attention…',.85,.85],['en fin de sortie, les jambes ont ralenti.',1,.95],['Un braquet plus souple la prochaine fois !',1.05,1.05]];
-  defi=[`Finir à ${f.c1-2} tr/min ou plus, en mangeant tôt.`,['Garder les jambes souples jusqu’au bout !',1.15,1.2]]}
- else if(avant.length&&r.start-avant.at(-1).start>10*86400)defi=['Une nouvelle sortie dans les 7 jours, si la forme est là.',['Revenir vite sur le vélo : la régularité, c’est la clé !',1.15,1.2]];
- else defi=['Une sortie tranquille et régulière.',['Continuer comme ça, sans chercher à en faire trop !',1.15,1.2]];
- const T=[],cartes=[],arches={},carte=(t,x,w)=>cartes.push([t,x,w?1:0]),etape=(ou,k,amb,arche,...m)=>{if(arche)arches[T.length]=arche;T.push([ou,k,amb,...m])};
- etape(0,0,'klaxon',[`ÉTAPE DU JOUR · ${jour.toUpperCase()}`,'jaune'],['Bonjour à toutes et à tous !',1.05,1.15],[un('Et bienvenue en direct sur les routes du Pays d’Auge !','Laurent est sur les routes, et on a tout vu !','Allumez les écrans, voici l’étape du jour !'),1.15,1.25],
-  ...(noel?[['C’est Noël, on surveille la dinde… mais pas lui !',1.1,1.05]]:[]),['Lui, il est sur son vélo !',1.2,1.35]);
- etape(Math.min(.2,c?c[0]*.4:.2),0,'',null,[`Ce ${quand} :`,.95,.95],[`${fr(km,1)} kilomètres, ${fr(r.gain)} mètres de dénivelé, ${temps(r.time)} d’effort !`,1.2,1.05]);
- carte('💪 Point fort',bon[0]);etape(Math.min(.38,c?c[0]*.8:.38),1,'foule',null,...bon.slice(1));
- let ou=.45;
- if(cote){const tps=temps(cote.t);carte('⛰️ La côte du jour',`${fr(cote.l/1000,1)} km à ${fr(pct)} % : ${Math.floor(cote.t/60)} min ${String(cote.t%60).padStart(2,'0')}.`);
-  etape(c[0],0,'cloches',[`CÔTE DU JOUR · ${fr(cote.l/1000,1)} KM À ${fr(pct)} %`,'noir'],['Attention, attention…',.85,.85],['voici la côte.',.8,.8],[`${fr(cote.l/1000,1)} kilomètres à ${fr(pct)} pour cent.`,1,.95]);
-  ou=c[1];etape(ou,2,'foule',['SOMMET','noir'],['Il s’accroche !',1.25,1.2],['Le public est debout !',1.35,1.35],['Allez, allez, allez !',1.5,1.55],[record?`Incroyable ! Record dans les côtes, en ${tps} !`:`Il bascule au sommet ! ${tps} !`,1.3,1.5])}
- if(mal){ou=Math.min(.93,Math.max(ou+.08,.68));carte('⚠️ À travailler',mal[0],1);etape(ou,cartes.length,'',null,...mal.slice(1))}
- carte('🎯 Le défi',defi[0]);etape(Math.min(.95,Math.max(ou+.05,.82)),cartes.length,'cloches',['PROCHAIN DÉFI','jaune'],['Son défi, pour la prochaine étape :',1.05,1.05],...defi.slice(1));
- etape(1,0,'arrivee',['FLAMME ROUGE · DERNIER KM','rouge'],['La flamme rouge ! Le dernier kilomètre !',1.3,1.35],['Il arrive ! Il est là !',1.45,1.55],[un('Quelle sortie ! Bravo, champion !','Chapeau bas ! Place à la récupération !','C’est terminé. Bien joué, Laurent !'),1.15,1.45]);
- return{titre:`🚴 L’ÉTAPE DU JOUR · ${jour.toUpperCase()}`,D:{P:pr?.P||Array.from({length:81},()=>50),c:c||[2,2],km},T,cartes,arches}}
+/* v67 : le commentateur raconte le déroulé réel de la sortie, lu dans son fichier : départ, communes, côtes, vitesse, cœur, pauses, fin. */
+let choisie=0;
+const racontables=()=>rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).sort((a,b)=>a.start-b.start);
+const sortieRacontee=()=>racontables().find(r=>r.start===choisie)||racontables().at(-1);
+async function points(r){try{const v=await dbDo('readonly',s=>s.get(cleFit(r.start)));if(!v)return[];
+ return parseFit(v.b.slice(0)).rec.filter(q=>q[5]!==undefined&&q[253]!==undefined).map(q=>({t:q[253],d:q[5]/100,a:(q[78]??q[2])===undefined?null:(q[78]??q[2])/5-500,h:q[3]>0&&q[3]<250?q[3]:0,c:q[4]<250?q[4]:0,temp:q[13]<60?q[13]:null,
+  la:q[0]===undefined||Math.abs(q[0]|0)>=2147483647?null:(q[0]|0)*180/2147483648,lo:q[1]===undefined?null:(q[1]|0)*180/2147483648}))}catch(e){return[]}}
+async function villes(r){const out=[];if(!r.tr?.length)return out;try{for(const c of new Set(Object.keys(CONQ.n).map(c=>c.slice(0,2)))){const l=await dbDo('readonly',s=>s.get('geo:'+c));if(l)GEO[c]=l}}catch(e){}
+ const n=r.tr.length/2;for(let i=0;i<n;i++){const c=commune(r.tr[2*i]/1e4,r.tr[2*i+1]/1e4);if(c&&out.at(-1)?.code!==c.code)out.push({code:c.code,nom:c.nom,u:i/n})}return out}
+async function recit(r){
+ const P=await points(r),graine=Math.floor(r.start/60);let k=0;const un=(...l)=>l[(graine+k++*7)%l.length];
+ const km=r.dist/1000,tot=P.length?P.at(-1).d:r.dist,U=d=>Math.max(0,Math.min(1,d/tot)),vmoy=km/(r.time/3600);
+ const d=new Date(r.start*1000),h=d.getHours(),moment=h<12?'matin':h<18?'après-midi':'soir',jour=d.toLocaleDateString('fr-FR',{day:'numeric',month:'long'}),quand=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}),noel=d.getMonth()===11&&d.getDate()===25;
+ const avant=racontables().filter(x=>x.start<r.start),mois=avant.filter(x=>x.start>r.start-30*86400),trois=avant.filter(x=>x.start>r.start-90*86400),moy=g=>trois.length?sum(trois,g)/trois.length:0;
+ const temps=s=>{s=Math.round(s);return s>=3600?`${Math.floor(s/3600)} heure${s>=7200?'s':''} ${Math.floor(s%3600/60)||''}`.trim():s>=60?`${Math.floor(s/60)} minute${s>=120?'s':''} ${s%60||''}`.trim():s+' secondes'};
+ const E=[],ev=(u,prio,o)=>E.push({u,prio,...o});
+ /* m = secondes réellement roulées (les arrêts ne comptent pas) */
+ let m_=0;for(let i=0;i<P.length;i++){if(i){const dt=P[i].t-P[i-1].t;if(dt>0&&dt<=10&&(P[i].d-P[i-1].d)/dt>.8)m_+=dt}P[i].m=m_}
+ /* le temps passé à rouler jusqu'à la distance d, et la distance à l'instant donné */
+ const temp=P.map(q=>q.temp).filter(x=>x!=null),froid=temp.length?sum(temp,x=>x)/temp.length:null;
+ /* départ */
+ if(P.length>30){const q=P.find(q=>q.d>=3000);if(q){const v=q.d/(q.m||1)*3.6;
+   ev(U(1500),3,{p:v>vmoy*1.08?[[un('Et ça part fort !','Quel départ !','Il ne traîne pas au départ !'),1.25,1.35],[`${fr(v,1)} kilomètres à l’heure sur les trois premiers kilomètres. Attention à ne pas tout donner trop tôt.`,1.1,1.05]]
+    :v<vmoy*.9?[[un('Départ tout en douceur.','Il prend son temps pour se mettre en route.','Pas de précipitation au départ.'),.95,.95],[`Les jambes chauffent : ${fr(v,1)} à l’heure sur les trois premiers kilomètres. Sage décision.`,1,1]]
+    :[[un('Il a trouvé son rythme d’entrée.','Départ régulier, bien installé sur la selle.','Ça roule, proprement, dès le départ.'),1.05,1.05],[`${fr(v,1)} kilomètres à l’heure sur les trois premiers kilomètres.`,1.05,1]]})}}
+ /* communes traversées, les nouvelles d'abord */
+ const V=await villes(r),deja=new Set(),neuves=V.filter(c=>CONQ.n[c.code]?.[1]===r.start);
+ for(const c of V){if(deja.has(c.code)||c.u<.06||c.u>.9)continue;deja.add(c.code);const neuve=neuves.some(n=>n.code===c.code);
+  if(neuve)ev(c.u,7,{amb:'cloches',arche:[`NOUVELLE CONQUÊTE · ${c.nom.toUpperCase()}`,'jaune'],p:[[un('Territoire inconnu !','Du jamais vu !','Il explore !'),1.2,1.35],[`Pour la première fois, le voici à ${c.nom} !`,1.15,1.2]]})}
+ const milieu=V.filter(c=>c.u>.25&&c.u<.75&&!neuves.some(n=>n.code===c.code));if(milieu.length){const c=milieu[graine%milieu.length];
+  ev(c.u,2,{arche:[c.nom.toUpperCase(),'noir'],p:[[un(`La course traverse ${c.nom}.`,`Nous voici à ${c.nom} !`,`Le public de ${c.nom} est au bord de la route.`),1.1,1.1]]})}
+ /* les côtes de la sortie, à leur place, comparées aux passages précédents */
+ const loin=(a,b)=>metres([a[0]*RAD,(a[1]>180?a[1]-360:a[1])*RAD],[b[0]*RAD,(b[1]>180?b[1]-360:b[1])*RAD]),C=[];
+ const cotes=[...(r.cl||[])].filter(c=>c.l>=400&&c.t>0).sort((a,b)=>b.g-a.g).slice(0,3);
+ for(const[rang,c]of cotes.entries()){let best=null,bd=1e9;for(const q of P){if(q.la==null)continue;const x=loin(c.a,[q.la,q.lo]);if(x<bd){bd=x;best=q}}
+  const u0=best&&bd<150?U(best.d):.3+rang*.2,u1=Math.min(.97,u0+c.l/tot);C.push([u0,u1]);
+  const pct=c.g/c.l*100,anciens=avant.flatMap(x=>(x.cl||[]).filter(m=>loin(m.a,c.a)<=100&&loin(m.b,c.b)<=100)),dernier=anciens.at(-1),record=anciens.length&&c.t<Math.min(...anciens.map(m=>m.t)),lg=c.l<1000?`${c.l} mètres`:`${fr(c.l/1000,1)} kilomètres`;
+  const verdict=record?`Record ! ${temps(c.t)}, il n’a jamais monté ici aussi vite !`:dernier&&c.t<dernier.t?`${temps(c.t)} : ${temps(dernier.t-c.t)} de mieux que la dernière fois !`:dernier?`${temps(c.t)} cette fois, ${temps(c.t-dernier.t)} de plus que la dernière fois. Chaque jour a ses jambes.`:`Il bascule en ${temps(c.t)}.`;
+  ev((u0+u1)/2,rang?5:9,{amb:'foule',arche:[rang?`CÔTE · ${fr(pct)} %`:`CÔTE DU JOUR · ${fr(c.l/1000,1)} KM À ${fr(pct)} %`,'noir'],
+   carte:['⛰️ '+(rang?'Côte':'La côte du jour'),`${fr(c.l/1000,1)} km à ${fr(pct)} % en ${Math.floor(c.t/60)} min ${String(c.t%60).padStart(2,'0')}${c.h?`, cœur à ${c.h}`:''}.`],
+   p:[[rang?un('Une nouvelle bosse !','La route se redresse encore !','Et ça remonte !'):un('Attention, attention, voici le juge de paix !','Et voici la difficulté du jour !','La montagne du jour se dresse devant lui !'),.9,.9],[`${lg} à ${fr(pct)} pour cent${c.c?`, à ${c.c} tours de jambes par minute`:''}.`,1.1,1.05],
+    ...(rang?[]:[[pct>=6?'C’est raide ! Il serre les dents !':'Il s’accroche, allez, allez !',1.4,1.45]]),[verdict,1.2,record?1.55:1.3]]})}
+ /* pointe de vitesse : le meilleur passage de 500 mètres */
+ let vmax=0,dmax=0;for(let i=0,j=0;i<P.length;i++){while(j<P.length-1&&P[j].d-P[i].d<500)j++;const dt=P[j].t-P[i].t,dd=P[j].d-P[i].d;if(dt>0&&dd>=500&&dd<600){const v=dd/dt*3.6;if(v>vmax&&v<80){vmax=v;dmax=P[i].d}}}
+ if(vmax>Math.max(33,vmoy*1.35))ev(U(dmax),6,{amb:'klaxon',p:[[un('Oh, ça descend vite !','Il file comme une flèche !','Accrochez-vous !'),1.35,1.4],[`${fr(vmax)} kilomètres à l’heure ! La prudence reste de mise.`,1.2,1.2]]});
+ /* le cœur : son plus haut, sur trente secondes */
+ let hmax=0,dh=0;for(let i=30;i<P.length;i+=5){const w=P.slice(i-30,i).filter(q=>q.h);if(w.length<20)continue;const m=sum(w,q=>q.h)/w.length;if(m>hmax){hmax=m;dh=P[i].d}}
+ hmax=Math.round(hmax);if(hmax>=150)ev(U(dh),6,{carte:['❤️ Le cœur',`Pointe à ${hmax} bpm au kilomètre ${fr(dh/1000)}.`,1],p:[[`Kilomètre ${fr(dh/1000)} : le cœur monte à ${hmax} battements !`,1.15,1.15],[un('Il faut l’écouter, Laurent.','On se calme et on respire.','Pas besoin d’aller plus haut.'),.95,.9]]});
+ /* pauses */
+ const pauses=[];for(let i=1,j=0;i<P.length;i++){if(P[i].d-P[j].d>30){const s=P[i-1].t-P[j].t;if(s>=120)pauses.push([P[j].d,s]);j=i}else if(P[i].t-P[i-1].t>=120){pauses.push([P[i-1].d,P[i].t-P[i-1].t]);j=i}}
+ const pz=pauses.sort((a,b)=>b[1]-a[1])[0];if(pz&&pz[1]<7200&&U(pz[0])>.05&&U(pz[0])<.95)ev(U(pz[0]),4,{p:[[un('Tiens, il s’arrête !','Pause !','Pied à terre !'),.9,1.1],[`${temps(pz[1])} d’arrêt au kilomètre ${fr(pz[0]/1000)}. ${un('Ravitaillement, photo, ou les deux ?','Le paysage, sans doute.','Le temps de souffler.')}`,1,1]]});
+ /* deux moitiés */
+ if(P.length>60){const m=P.find(q=>q.d>=tot/2),v1=m.d/(m.m||1),v2=(tot-m.d)/(P.at(-1).m-m.m||1),e=(v2/v1-1)*100;
+  if(e>4)ev(.62,4,{carte:['🚀 Deuxième moitié',`Plus rapide de ${fr(e)} % que la première.`],p:(m.a??0)-(P.at(-1).a??0)>30?[['La deuxième moitié va plus vite.',1.15,1.2],['La descente y est pour beaucoup, mais il en profite bien !',1.2,1.25]]:[['Et il accélère dans la deuxième moitié !',1.25,1.35],['Magnifique gestion de l’effort !',1.2,1.3]]});
+  else if(e<-10)ev(.72,3,{p:[['La seconde moitié est plus lente.',.95,.95],[un('Penser à manger et à boire tôt.','Le relief ou la fatigue ? Les deux, peut-être.','Il a gardé le cap jusqu’au bout.'),1,1]]})}
+ /* les jambes à la fin, et ce qui distingue cette sortie */
+ const f=r.fin;if(f&&f.c3>=f.c1-1)ev(.84,5,{carte:['💪 Point fort',`Cadence : ${f.c1} tr/min au début, ${f.c3} à la fin.`],p:[[un('Regardez ces jambes !','Toujours aussi frais dans les jambes !','Quelle tenue en fin de course !'),1.2,1.3],[`${f.c1} tours par minute au début, ${f.c3} à la fin : il n’a pas faibli.`,1.15,1.15]]});
+ else if(f&&f.c3<=f.c1-5)ev(.84,5,{carte:['⚠️ À travailler',`Cadence : ${f.c1} tr/min au début, ${f.c3} à la fin.`,1],p:[['Ah, les jambes tournent moins vite en fin de sortie.',.95,.95],['Un braquet plus souple, la prochaine fois.',1.05,1.05]]});
+ const rec_=mois.length>=3&&r.dist>Math.max(...mois.map(x=>x.dist))?`sa plus longue sortie depuis un mois`:mois.length>=3&&r.gain>Math.max(...mois.map(x=>x.gain))?`son plus gros dénivelé depuis un mois`:trois.length>=5&&vmoy>Math.max(...trois.map(x=>x.dist/x.time*3.6))?`sa meilleure moyenne depuis trois mois`:'';
+ const reprise=avant.length&&r.start-avant.at(-1).start>10*86400?Math.round((r.start-avant.at(-1).start)/86400):0;
+ /* le type de sortie donne le ton */
+ const ton_=rec_?'un grand jour':reprise?'le retour':r.gain/km>11?'une étape de montagne':km>=55?'une étape marathon':km<20?'un sprint express':r.ht&&r.hr/r.ht<122?'une balade tranquille':un('une étape vallonnée','une belle étape','une étape en Pays d’Auge');
+ const T=[],cartes=[],arches={},etape=(ou,o)=>{let k_=0;if(o.carte){cartes.push([o.carte[0],o.carte[1],o.carte[2]?1:0]);k_=cartes.length}if(o.arche)arches[T.length]=o.arche;T.push([ou,k_,o.amb||'',...o.p])};
+ etape(0,{amb:'klaxon',arche:[`${ton_.toUpperCase()} · ${jour.toUpperCase()}`,'jaune'],p:[
+  [un(`Bonjour à toutes et à tous, en ce ${quand} !`,`Bienvenue en direct, ce ${quand} !`,`Allumez les écrans : nous sommes le ${jour}, et il est ${h} heures !`),1.1,1.2],
+  [noel?'C’est Noël, on surveille la dinde… mais pas lui !':froid!=null&&froid<=6?`Brr ! ${fr(froid)} degrés ce ${moment}, et il est quand même sorti !`:froid!=null&&froid>=25?`Chaleur sur la course : ${fr(froid)} degrés ! Buvez !`:reprise?`${reprise} jours sans le voir. Le revoilà !`:moment==='soir'?'La lumière baisse, mais la course continue !':un('Les routes du Pays d’Auge l’attendent !','Le décor est planté, place à la course !','Il y a du monde sur le bord de la route !'),1.15,1.2],
+  [`Au programme, ${ton_} : ${fr(km,1)} kilomètres et ${fr(r.gain)} mètres de dénivelé.`,1.15,1.05]]});
+ const choix=E.sort((a,b)=>b.prio-a.prio).slice(0,7).sort((a,b)=>a.u-b.u);let dernier=0;for(const o of choix){dernier=Math.max(dernier,Math.min(.95,o.u));etape(dernier,o)}
+ const fin=[['La flamme rouge ! Le dernier kilomètre !',1.3,1.35],[`${temps(r.time)} d’effort, ${fr(vmoy,1)} kilomètres à l’heure de moyenne !`,1.2,1.2]];
+ if(rec_)fin.push([`Et c’est ${rec_} !`,1.3,1.5]);
+ fin.push([rec_?'Quelle journée ! Bravo, champion !':r.ht&&r.hr/r.ht<122?'Une sortie tout en maîtrise. Bien joué !':un('Chapeau bas ! Place à la récupération !','C’est terminé. Bien joué, Laurent !','Quelle sortie ! À très bientôt sur les routes !'),1.15,1.4]);
+ etape(1,{amb:'arrivee',arche:['FLAMME ROUGE · DERNIER KM','rouge'],p:fin});
+ const prof=[],vit=[],cad=[];let j=0,der=50;for(let i=0;i<=80;i++){const a0=j;while(j<P.length-1&&P[j].d<tot*i/80)j++;if(P[j]?.a!=null)der=Math.round(P[j].a);prof.push(der);
+  const s=P.slice(Math.max(0,a0-5),j+6),dt=s.length>1?s.at(-1).t-s[0].t:0;vit.push(dt?Math.round((s.at(-1).d-s[0].d)/dt*3.6):Math.round(vmoy));const c=s.filter(q=>q.c>0);cad.push(s.length&&c.length>s.length*.3?Math.round(sum(c,q=>q.c)/c.length):0)}
+ return{titre:`🚴 ${ton_.toUpperCase()} · ${jour.toUpperCase()}`,D:{P:prof,V:vit,C:P.length?cad:null,cl:C,km,h},T,cartes,arches}}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-tv]');if(!b)return;const r=sortieRacontee();if(!r)return;b.disabled=true;b.textContent='Préparation…';
- try{localStorage.setItem('cyclocoach_recit',JSON.stringify(await recit(r)));location.href='commentateur.html'}catch(x){b.textContent='Impossible de préparer le commentaire'}});
+ try{localStorage.setItem('cyclocoach_recit',JSON.stringify(await recit(r)));location.href='commentateur.html?v=67'}catch(x){console.error(x);b.textContent='Impossible de préparer le commentaire'}});
+document.addEventListener('change',e=>{if(e.target.id==='tv-choix')choisie=+e.target.value});
 addEventListener('pageshow',e=>{if(e.persisted)coach()});
-const coach66=coach;coach=()=>{coach66();const c=$('bilanS');if(c&&sortieRacontee())c.querySelector('h2').insertAdjacentHTML('afterend','<p><button data-tv="voir" class="p" style="width:100%">🎬 Revivre ma sortie en direct</button></p>')};
+const coach66=coach;coach=()=>{coach66();const c=$('bilanS'),l=racontables();if(c&&l.length)c.querySelector('h2').insertAdjacentHTML('afterend',`<p><button data-tv="voir" class="p" style="width:100%">🎬 Revivre ma sortie en direct</button></p><p><label>Sortie à revivre <select id="tv-choix" style="max-width:100%">${l.slice(-30).reverse().map(r=>`<option value="${r.start}"${r.start===sortieRacontee().start?' selected':''}>${date(r)} · ${fr(r.dist/1000,1)} km · ${fr(r.gain)} m D+</option>`).join('')}</select></label></p>`)};
 coach();view(document.body.dataset.v||'s');
 </script>
 </body></html>

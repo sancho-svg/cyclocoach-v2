@@ -13,7 +13,7 @@ small{color:#aab6bf}
 </style>
 <header>🚴 L’ÉTAPE DU JOUR · 25 DÉCEMBRE</header>
 <canvas id="v" width="640" height="360" role="img" aria-label="Profil de la sortie avec le coureur en maillot jaune"></canvas>
-<p><button id="go">▶ Lancer le direct</button><br><select id="voix" aria-label="Voix"></select></p>
+<p><button id="go">▶ Lancer le direct</button><br><select id="voix" aria-label="Voix"></select><br><label style="display:inline-block;margin-top:12px;font-weight:800">Timbre : <select id="timbre"><option value="1">Normal</option><option value="0.75" selected>Grave (homme)</option><option value="0.55">Très grave</option></select></label></p>
 <div id="dit" aria-live="polite"></div>
 <div class="c" id="c1"><b>💪 Point fort</b><br>Cadence : 88 tr/min au début, 91 à la fin.</div>
 <div class="c" id="c2"><b>⛰️ La côte du jour</b><br>3,0 km à 3 % : 11 min 25.</div>
@@ -74,7 +74,7 @@ function dire(i,moi){if(moi!==tour)return;if(i>=T.length){$('go').textContent='�
  const phrase=j=>{if(moi!==tour)return;if(j>=m.length){setTimeout(()=>dire(i+1,moi),amb?900:450);return}
   const[txt,debit,haut]=m[j];$('dit').textContent+=(j?' ':'')+txt;let fini=false,minuteur;const suite=()=>{if(fini||moi!==tour)return;fini=true;clearTimeout(minuteur);setTimeout(()=>phrase(j+1),debit<.9?350:60)};
   if(!S||!fr().length){setTimeout(suite,txt.length*70/debit);return}
-  const u=new SpeechSynthesisUtterance(txt);u.lang='fr-FR';const v=fr().find(q=>q.name===$('voix').value);if(v)u.voice=v;u.rate=debit;u.pitch=haut;u.volume=1;u.onend=u.onerror=suite;minuteur=setTimeout(suite,2500+txt.length*130);S.speak(u)};
+  const u=new SpeechSynthesisUtterance(txt);u.lang='fr-FR';const v=fr().find(q=>q.name===$('voix').value);if(v)u.voice=v;u.rate=debit;u.pitch=haut*$('timbre').value;u.volume=1;u.onend=u.onerror=suite;minuteur=setTimeout(suite,2500+txt.length*130);S.speak(u)};
  setTimeout(()=>phrase(0),amb==='klaxon'?900:amb?600:0)}
 $('go').onclick=()=>{S?.cancel();document.querySelectorAll('.c').forEach(c=>c.classList.remove('on'));pos=cible=0;fete=0;fond?.stop();
  try{a??=new AudioContext();a.resume();fond=bruit(2,.035,true)}catch(e){}$('go').textContent='↻ Recommencer';const m=++tour;setTimeout(()=>dire(0,m),300)};

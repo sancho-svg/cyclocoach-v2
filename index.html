@@ -195,7 +195,7 @@ $('rest').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text
   if(!good)throw 0;
   const num=a=>Array.isArray(a)&&a.every(Number.isFinite);
   for(const[k,r]of Object.entries(j.routes||{}))if(/^\d{4}-\d\d-\d\d$/.test(k)&&!ROUTES[k]&&r?.st&&num(r.st.prof)&&num([r.st.km,r.st.up,r.st.mid,r.st.steep,r.st.wall])&&Array.isArray(r.pts)&&r.pts.every(num))ROUTES[k]={key:k,name:'',cad:[],hr:Number(r.hr)||135,pts:r.pts,st:r.st};
-  gardeRoutes();if(j.plan&&j.plan.dispo){plan={...j.plan,...plan,forme:{...j.plan.forme,...plan.forme},ressenti:{...j.plan.ressenti,...plan.ressenti},seances:{...j.plan.seances,...plan.seances},poids:{...j.plan.poids,...plan.poids},dispo:{...j.plan.dispo,...plan.dispo},blocs:{...j.plan.blocs,...plan.blocs},...(plan.adapt?.length?{}:Object.fromEntries(['delta','vol','adapt','evalue'].filter(k=>j.plan[k]!==undefined).map(k=>[k,k==='evalue'?{...j.plan[k],...plan[k]}:j.plan[k]]))),obj:plan.obj||(['vam','endu','bike'].includes(j.plan.obj)?j.plan.obj:'vam')};try{localStorage.setItem('cyclocoach_plan',JSON.stringify(plan))}catch(e){}}let n=0;j.rides.forEach(r=>{if(add(r))n++});rides.sort((a,b)=>a.start-b.start);
+  gardeRoutes();if(j.plan&&j.plan.dispo){plan={...j.plan,...plan,forme:{...j.plan.forme,...plan.forme},ressenti:{...j.plan.ressenti,...plan.ressenti},seances:{...j.plan.seances,...plan.seances},poids:{...j.plan.poids,...plan.poids},dispo:{...j.plan.dispo,...plan.dispo},blocs:{...j.plan.blocs,...plan.blocs},semaines:{...j.plan.semaines,...plan.semaines},renfo:{...j.plan.renfo,...plan.renfo},excuses:{...j.plan.excuses,...plan.excuses},semainesH:{...j.plan.semainesH,...plan.semainesH},...(plan.adapt?.length?{}:Object.fromEntries(['delta','vol','adapt','evalue'].filter(k=>j.plan[k]!==undefined).map(k=>[k,k==='evalue'?{...j.plan[k],...plan[k]}:j.plan[k]]))),obj:plan.obj||(['vam','endu','bike'].includes(j.plan.obj)?j.plan.obj:'vam')};try{localStorage.setItem('cyclocoach_plan',JSON.stringify(plan))}catch(e){}}let n=0;j.rides.forEach(r=>{if(add(r))n++});rides.sort((a,b)=>a.start-b.start);
   $('msg').textContent=n+' sortie(s) restaurée(s).'+(store()?'':' Enregistrement impossible sur ce navigateur.');render()
  }catch(x){$('msg').textContent='Ce fichier n’est pas une sauvegarde CycloCoach.'}e.target.value=''};
 (window.claude?window.claude.use('downloads'):Promise.resolve({save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click()}})).then(dl=>{if(!dl)return;$('save').hidden=false;$('save').onclick=async()=>{
@@ -281,7 +281,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 59</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 60</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1349,5 +1349,36 @@ const render59=render;render=()=>{const o=$('out'),per=$('per');if(o.contains(pe
  d.append(per,...[...o.children].filter(e=>e!==q&&e!==m&&e!==r));
  o.append(...[q].filter(Boolean));o.insertAdjacentHTML('beforeend',blocConquetes());o.append(...[m,r].filter(Boolean),d)};
 coach();render();view(document.body.dataset.v||'s');
+</script>
+<script>
+/* v60 : « Ta semaine », la régularité. Une semaine est réussie avec au moins 3 séances sur 4 ; les repos justifiés ne comptent pas contre toi. */
+const lundi=d=>{const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-(x.getDay()+6)%7);return x};
+const plus=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+function noterSemaine(){const l=sessions();if(!l)return;const auj=iso(new Date()),S=plan.semaines??={},X=plan.excuses??={},F=plan.renfo??={};
+ for(let i=0;i<7;i++){const k=iso(plus(lundi(new Date()),i));if(k<auj&&S[k]===undefined&&plan.seances?.[k])S[k]='s'}
+ const mal=formeOk()===false||!!fatigue();
+ /* le programme d'une journée est figé dès qu'il est noté ; il ne change que si tu modifies tes disponibilités */
+ const H=plan.semainesH??={};
+ for(const s of l){const k=s.key,h=+plan.dispo[k]||0;
+  if(S[k]===undefined||H[k]!==h){S[k]=s.type||(s.done&&h)?'s':s.renfo?'r':'';H[k]=h}}
+ if(mal&&S[auj])X[auj]=1;else delete X[auj];
+ savePlan()}
+function bilanDeSemaine(debut){const S=plan.semaines||{},X=plan.excuses||{},F=plan.renfo||{};
+ const jours=[...Array(7)].map((_,i)=>iso(plus(debut,i))),roule=new Set(rides.filter(r=>r.dist>=100).map(jour));
+ const excuse=k=>X[k]&&!roule.has(k)&&!F[k],ns=jours.filter(k=>S[k]==='s'&&!excuse(k)).length,nr=jours.filter(k=>S[k]==='r'&&!excuse(k)).length;
+ const fs=Math.min(ns,jours.filter(k=>roule.has(k)).length),fr_=Math.min(nr,jours.filter(k=>F[k]).length),prevu=ns+nr,fait=fs+fr_,repos=jours.filter(k=>S[k]&&excuse(k)).length;
+ const connue=jours.some(k=>S[k]);
+ return{jours,ns,nr,fs,fr:fr_,prevu,fait,repos,besoin:Math.ceil(prevu*.75),ok:connue&&(prevu?fait>=Math.ceil(prevu*.75):repos>0)}}
+function serie(){let n=0;for(let i=1;i<=104&&bilanDeSemaine(plus(lundi(new Date()),-7*i)).ok;i++)n++;return n+(bilanDeSemaine(lundi(new Date())).ok?1:0)}
+function carteSemaine(){const b=bilanDeSemaine(lundi(new Date())),auj=iso(new Date()),S=plan.semaines||{},F=plan.renfo||{},n=serie();if(!b.prevu&&!b.repos)return'';
+ const nomJour=k=>k===auj?'aujourd’hui':new Date(k+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long'});
+ const cases=b.jours.filter(k=>k<=auj&&(S[k]==='r'||F[k])).map(k=>`<button data-renfo="${k}" aria-pressed="${!!F[k]}" style="width:100%;margin-top:6px">${F[k]?'✅ Renforcement fait':'⬜ Cocher le renforcement'} (${nomJour(k)})</button>`).join('');
+ return`<div class="vs card2 an" id="semaine"><h2>Ta semaine</h2><p><b>${b.fait} / ${b.prevu} séance${b.prevu>1?'s':''}</b><br>🚴 Sorties : ${b.fs} sur ${b.ns} · 💪 Renforcement : ${b.fr} sur ${b.nr}</p><div class="jauge"><i style="width:${b.prevu?Math.min(100,b.fait/b.prevu*100):100}%"></i></div>
+ <p>${b.ok?'🏆 <b>Semaine réussie !</b>':`Encore ${b.besoin-b.fait} séance${b.besoin-b.fait>1?'s':''} pour réussir ta semaine.`}${b.repos?`<br>${b.repos} repos justifié${b.repos>1?'s':''} : c’est aussi s’entraîner.`:''}</p>
+ <p>🔥 <b>${n} semaine${n>1?'s':''} réussie${n>1?'s':''} d’affilée</b></p>${cases}<p class="m">Semaine réussie avec les trois quarts des séances (ici ${b.besoin} sur ${b.prevu}).</p></div>`}
+const coach60=coach;coach=()=>{coach60();noterSemaine();const c=$('coach'),h=c.querySelector('.hero')?.parentElement,v=carteSemaine();
+ if(v)h?h.insertAdjacentHTML('afterend',v):c.insertAdjacentHTML('afterbegin',v)};
+$('coach').addEventListener('click',e=>{const k=e.target.closest('[data-renfo]')?.dataset.renfo;if(!k)return;const F=plan.renfo??={};F[k]?delete F[k]:F[k]=1;savePlan();coach();view('s')});
+coach();view(document.body.dataset.v||'s');
 </script>
 </body></html>

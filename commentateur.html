@@ -47,14 +47,36 @@ function preparer(nom){return new Promise((ok,ko)=>{ouvrier??=new Worker('voix-w
   else if(d.erreur)ko(new Error(d.erreur));else ok(d.fini)};
  ouvrier.postMessage({voix:nom,repliques:T.flatMap(([,,,...m])=>m.map(([t,debit,h])=>[t,hauteur(h)/debit]))})})}
 /* sons fabriqués sur place : public, cloches, klaxon de la caravane */
-function bruit(d,fort,boucle){const n=a.sampleRate*d,b=a.createBuffer(1,n,a.sampleRate),y=b.getChannelData(0);for(let i=0;i<n;i++)y[i]=Math.random()*2-1;
- const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime;s.buffer=b;s.loop=boucle;f.type='bandpass';f.frequency.value=850;f.Q.value=.6;s.connect(f).connect(g).connect(a.destination);
- if(boucle)g.gain.value=fort;else{g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(fort,t+d*.25);g.gain.exponentialRampToValueAtTime(.001,t+d)}s.start();return s}
-function note(f,t,d,v,type){const o=a.createOscillator(),g=a.createGain(),n=a.currentTime+t;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g).connect(a.destination);o.start(n);o.stop(n+d)}
-function son(q){if(!a)return;if(q==='klaxon'){note(392,0,.35,.12,'square');note(523,.38,.5,.12,'square')}
- if(q==='cloches')for(let i=0;i<10;i++){const t=i*.13;note(820,t,.18,.09,'triangle');note(1230,t,.12,.05,'triangle')}
- if(q==='foule'){bruit(2.4,.4);son('cloches')}
- if(q==='arrivee'){bruit(5,.6);son('cloches');son('klaxon');fete=1}}
+/* la caravane : tous les sons sont fabriqués par le téléphone, aucun enregistrement */
+let bus,boucles=[],minuterie=[];
+function sortie(){if(!bus){const c=a.createDynamicsCompressor();c.threshold.value=-14;c.connect(a.destination);bus=a.createGain();bus.gain.value=.9;bus.connect(c)}return bus}
+function ton(f,quand,duree,vol,type,coupe,glisse){const t=a.currentTime+quand,o=a.createOscillator(),g=a.createGain(),p=a.createBiquadFilter();o.type=type;o.frequency.setValueAtTime(f,t);if(glisse)o.frequency.linearRampToValueAtTime(glisse,t+duree);p.type='lowpass';p.frequency.value=coupe||3000;
+ g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(vol,t+.025);g.gain.setValueAtTime(vol,t+duree*.8);g.gain.exponentialRampToValueAtTime(.001,t+duree);o.connect(p).connect(g).connect(sortie());o.start(t);o.stop(t+duree+.05)}
+/* klaxon à trompes des voitures de course : trois notes ensemble, en rafales */
+function trompes(quand){for(const[d,l]of[[0,.16],[.22,.16],[.44,.6]])for(const f of[370,466,554]){ton(f,quand+d,l,.075,'sawtooth',2600);ton(f*1.006,quand+d,l,.05,'square',1800)}}
+/* klaxon deux tons de la caravane */
+function deuxTons(quand){[0,1,2,3].forEach(n=>{ton(n%2?392:523,quand+n*.3,.28,.1,'sawtooth',2000)})}
+function corne(quand){ton(233,quand,.9,.14,'sawtooth',1300,240);ton(236,quand,.9,.1,'square',900,243)}
+function sifflet(quand){for(let n=0;n<2;n++)ton(2350,quand+n*.22,.16,.05,'square',5000,2420)}
+function cloche(quand,n){for(let i=0;i<n;i++){const t=quand+i*.12;ton(790+(i%3)*35,t,.2,.055,'triangle',6000);ton(1190+(i%2)*60,t,.11,.035,'triangle',6000)}}
+/* des « allez » de spectateurs : voix imitées par deux formants */
+function cris(quand,n){for(let i=0;i<n;i++){const t=a.currentTime+quand+Math.random()*1.8,f=170+Math.random()*190,o=a.createOscillator(),g=a.createGain();o.type='sawtooth';o.frequency.setValueAtTime(f,t);o.frequency.linearRampToValueAtTime(f*1.35,t+.22);o.frequency.linearRampToValueAtTime(f*.9,t+.55);
+ g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.09,t+.08);g.gain.exponentialRampToValueAtTime(.001,t+.6);for(const fr_ of[720,1250]){const b=a.createBiquadFilter();b.type='bandpass';b.frequency.value=fr_;b.Q.value=6;o.connect(b).connect(g)}g.connect(sortie());o.start(t);o.stop(t+.65)}}
+function bruit(d,fort,boucle,freq){const n=a.sampleRate*d,b=a.createBuffer(1,n,a.sampleRate),y=b.getChannelData(0);for(let i=0;i<n;i++)y[i]=Math.random()*2-1;
+ const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime;s.buffer=b;s.loop=boucle;f.type='bandpass';f.frequency.value=freq||850;f.Q.value=.6;s.connect(f).connect(g).connect(sortie());
+ if(boucle)g.gain.value=fort;else{g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(fort,t+d*.3);g.gain.exponentialRampToValueAtTime(.001,t+d)}s.start();s.gain_=g;return s}
+function lfo(cible,f,ampl){const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.value=ampl;o.connect(g).connect(cible);o.start();return o}
+/* fond permanent : la foule au loin, l'hélicoptère qui tourne, la moto, le cliquetis de la chaîne */
+function ambiance(){const foule_=bruit(3,.05,true),helico=bruit(2,.16,true,140),g=helico.gain_.gain,pales=lfo(g,11.5,.15),va=lfo(g,.09,.05),houle=lfo(foule_.gain_.gain,.23,.025);
+ const m=a.createOscillator(),p=a.createBiquadFilter(),mg=a.createGain();m.type='sawtooth';m.frequency.value=72;p.type='lowpass';p.frequency.value=320;mg.gain.value=.035;m.connect(p).connect(mg).connect(sortie());m.start();const r=lfo(m.frequency,.31,9);
+ const chaine=setInterval(()=>ton(2600+Math.random()*500,0,.025,.012,'square',5000),170);
+ const hasardeux=setInterval(()=>{const k=Math.random();k<.3?cloche(0,6):k<.55?cris(0,4):k<.7?sifflet(0):k<.82?deuxTons(0):0},3200);
+ boucles=[foule_,helico,pales,va,houle,m,r];minuterie=[chaine,hasardeux]}
+function silence(){boucles.forEach(q=>{try{q.stop()}catch(e){}});minuterie.forEach(clearInterval);boucles=[];minuterie=[]}
+function son(q){if(!a)return;if(q==='klaxon'){trompes(0);deuxTons(1.2)}
+ if(q==='cloches'){cloche(0,12);trompes(.3)}
+ if(q==='foule'){bruit(3,.45);cris(0,14);cloche(.2,14);corne(.5);sifflet(1.3)}
+ if(q==='arrivee'){bruit(6,.65);cris(0,30);cloche(0,26);trompes(.2);corne(1.2);trompes(2.4);deuxTons(3.4);fete=1}}
 /* La retransmission : vue 3D derrière le coureur en jaune. Le relief vient de la sortie, le décor est dessiné. */
 const cv=$('v'),W=cv.width,H=cv.height,lo=Math.min(...D.P),hi=Math.max(...D.P);
 const alt=u=>{const i=Math.min(79,Math.floor(u*80)),k=u*80-i;return D.P[i]+(D.P[i+1]-D.P[i])*k};
@@ -91,6 +113,20 @@ function gantry(a){const X=W*.55+(a.z-z)*17;if(X<-330||X>W+330)return;x.fillStyl
  const g=x.createLinearGradient(0,SOL-540,0,SOL-460);g.addColorStop(0,a.fond);g.addColorStop(1,a.fond);x.fillStyle=g;x.beginPath();x.roundRect(X-275,SOL-545,550,86,14);x.fill();x.fillStyle=a.encre;x.font='900 36px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(a.txt,X,SOL-501,515)}
 function roue(cx,cy,rx,ry){x.lineWidth=1.3;for(let k=0;k<9;k++){const t=angle+k*.698;x.strokeStyle=`rgba(225,232,238,${k%3?0.35:0.6})`;x.beginPath();x.moveTo(cx-Math.cos(t)*rx,cy-Math.sin(t)*ry);x.lineTo(cx+Math.cos(t)*rx,cy+Math.sin(t)*ry);x.stroke()}
  const g=x.createRadialGradient(cx,cy,4,cx,cy,rx);g.addColorStop(0,'rgba(200,215,225,.05)');g.addColorStop(1,'rgba(200,215,225,.2)');x.fillStyle=g;x.beginPath();x.ellipse(cx,cy,rx,ry,0,0,7);x.fill()}
+/* les jambes : cuisse, tibia et chaussure de l'icône, articulés autour du pédalier */
+const jambes=['j-cuisse','j-tibia','j-pied'].map(n=>{const i=new Image();i.src=n+'.png';return i});
+const HANCHE=[123,129],GENOU=[176,171],CHEVILLE=[141,245],PEDALIER=[144,301],L1=80,L2=100;
+function os(img,a0,b0,a,b){const t0=Math.atan2(b0[1]-a0[1],b0[0]-a0[0]),t=Math.atan2(b[1]-a[1],b[0]-a[0]),k=Math.hypot(b[0]-a[0],b[1]-a[1])/Math.hypot(b0[0]-a0[0],b0[1]-a0[1]);
+ x.save();x.translate(a[0],a[1]);x.rotate(t);x.scale(k,1);x.rotate(-t0);x.translate(-a0[0],-a0[1]);x.drawImage(img,0,0);x.restore()}
+function jambe(th){const P=[PEDALIER[0]+Math.cos(th)*24,PEDALIER[1]+Math.sin(th)*24],A=[P[0]+5,P[1]-22+Math.cos(th)*3],
+ dx=A[0]-HANCHE[0],dy=A[1]-HANCHE[1],d=Math.min(Math.hypot(dx,dy),L1+L2-.5),al=Math.atan2(dy,dx),be=Math.acos((L1*L1+d*d-L2*L2)/(2*L1*d)),K=[HANCHE[0]+L1*Math.cos(al-be),HANCHE[1]+L1*Math.sin(al-be)];
+ return{P,A,K}}
+function dessineJambe(j,loin){x.save();if(loin){x.filter='brightness(.55)';x.translate(5,-3)}
+ x.strokeStyle='#111';x.lineWidth=5;x.beginPath();x.moveTo(...PEDALIER);x.lineTo(...j.P);x.stroke();x.fillStyle='#222';x.fillRect(j.P[0]-10,j.P[1]-2,20,5);
+ os(jambes[1],GENOU,CHEVILLE,j.K,j.A);
+ x.lineCap='round';x.strokeStyle='#27374c';x.lineWidth=31;x.beginPath();x.moveTo(HANCHE[0]+2,HANCHE[1]+4);x.lineTo(HANCHE[0]+(j.K[0]-HANCHE[0])*.5,HANCHE[1]+(j.K[1]-HANCHE[1])*.5);x.stroke();
+ os(jambes[0],HANCHE,GENOU,HANCHE,j.K);
+ x.drawImage(jambes[2],j.A[0]-CHEVILLE[0],j.A[1]-CHEVILLE[1]);x.restore()}
 function dessine(ms){const t=ms/1000,dt=Math.min(.05,t-avant||.016);avant=t;const ecart=cible-pos,direct=fond!=null;
  pos+=Math.sign(ecart)*Math.min(Math.abs(ecart),dt*(.02+Math.abs(ecart)*.45));
  const g=pente(pos),vit=direct?Math.max(6,13-g*1.2):0;z+=vit*dt;angle+=vit*dt*.9;penteVue+=(Math.max(-8,Math.min(8,g))-penteVue)*Math.min(1,dt*1.5);
@@ -114,7 +150,7 @@ function dessine(ms){const t=ms/1000,dt=Math.min(.05,t-avant||.016);avant=t;cons
  let om=x.createRadialGradient(X,SOL+14,10,X,SOL+14,230);om.addColorStop(0,'rgba(0,0,0,.55)');om.addColorStop(1,'rgba(0,0,0,0)');x.save();x.translate(X,SOL+14);x.scale(1,.12);x.translate(-X,-SOL-14);x.fillStyle=om;x.beginPath();x.arc(X,SOL+14,230,0,7);x.fill();x.restore();
  if(direct){x.strokeStyle='rgba(255,255,255,.28)';x.lineWidth=3;for(let i=0;i<9;i++){const u=((i*97-z*130)%(W+160)+W+160)%(W+160)-80,v=SOL-330+hasard(i)*300;if(u<X-190){x.beginPath();x.moveTo(u,v);x.lineTo(u+50,v);x.stroke()}}}
  x.save();x.translate(X,SOL+12);x.scale(k,k);x.rotate(-.058);x.translate(-170,-358+saut*.3);
- roue(76,281,49,66);roue(264,287,60,71);if(perso.complete)x.drawImage(perso,0,saut*.5);x.restore();
+ roue(76,281,49,66);roue(264,287,60,71);const th=angle*.62;if(perso.complete){dessineJambe(jambe(th+Math.PI),true);x.drawImage(perso,0,saut*.5);dessineJambe(jambe(th),false)}x.restore();
  x.restore();
  /* premier plan : têtes floues du public qui passent devant la caméra */
  if(public_&&direct){x.filter='blur(7px)';for(let i=0;i<3;i++){const u=W+200-((z*150+i*520)%1500);boule(x,u,H-96+i*9,34,'#41352c','#17120f');x.fillStyle=TEINTES[(i*2)%6];x.beginPath();x.roundRect(u-52,H-68+i*9,104,90,34);x.fill()}x.filter='none'}
@@ -129,7 +165,7 @@ function dessine(ms){const t=ms/1000,dt=Math.min(.05,t-avant||.016);avant=t;cons
  if(sous){x.font='800 25px system-ui';x.textAlign='center';const l=[''];for(const m of sous.split(' ')){const u=(l.at(-1)+' '+m).trim();if(x.measureText(u).width>W-60&&l.at(-1))l.push(m);else l[l.length-1]=u}const d=l.slice(-3),y0=H-96-d.length*32;x.fillStyle='rgba(10,12,16,.8)';x.fillRect(14,y0,W-28,d.length*32+12);x.fillStyle=JAUNE;x.fillRect(14,y0,W-28,4);x.fillStyle='#fff';d.forEach((s,i)=>x.fillText(s,W/2,y0+33+i*32))}
  requestAnimationFrame(dessine)}
 requestAnimationFrame(dessine);
-function dire(i,moi){if(moi!==tour)return;if(i>=T.length){$('go').textContent='↻ Revivre l’étape';sous='';fond?.stop();fond=null;return}
+function dire(i,moi){if(moi!==tour)return;if(i>=T.length){$('go').textContent='↻ Revivre l’étape';sous='';silence();fond=null;return}
  const[ou,carte,amb,...m]=T[i];cible=ou;sous='';
  const P={0:['ÉTAPE DU JOUR · 25 DÉCEMBRE','jaune'],3:['CÔTE DU JOUR · 3 KM À 3 %','noir'],4:['SOMMET','noir'],6:['PROCHAIN DÉFI','jaune'],7:['FLAMME ROUGE · DERNIER KM','rouge']}[i];if(P)arche(...P);
  if(i===T.length-1)setTimeout(()=>{if(moi===tour)arche('ARRIVÉE','jaune')},2600);if(carte)$('c'+carte).classList.add('on');if(amb)son(amb);
@@ -137,14 +173,14 @@ function dire(i,moi){if(moi!==tour)return;if(i>=T.length){$('go').textContent='�
   const[txt,debit,haut]=m[j];sous=txt;let fini=false,minuteur;const suite=()=>{if(fini||moi!==tour)return;fini=true;clearTimeout(minuteur);setTimeout(()=>phrase(j+1),debit<.9?350:60)};
   if(!prets&&(!S||!fr().length)){setTimeout(suite,txt.length*70/debit);return}
   if(prets){const r=prets[T.slice(0,i).reduce((n,l)=>n+l.length-3,0)+j],b=a.createBuffer(1,r.pcm.length,r.taux);b.copyToChannel(r.pcm,0);
-   source=a.createBufferSource();source.buffer=b;source.playbackRate.value=hauteur(haut);source.connect(a.destination);source.onended=suite;minuteur=setTimeout(suite,3000+b.duration*1000);source.start();return}
+   source=a.createBufferSource();source.buffer=b;source.playbackRate.value=hauteur(haut);source.connect(a.destination);source.onended=suite;minuteur=setTimeout(suite,3000+b.duration*1000);sortie().gain.setTargetAtTime(.55,a.currentTime,.08);source.onended=()=>{sortie().gain.setTargetAtTime(.9,a.currentTime,.2);suite()};source.connect(a.destination);source.start();return}
   const u=new SpeechSynthesisUtterance(txt);u.lang='fr-FR';const v=fr()[0];if(v)u.voice=v;u.rate=debit;u.pitch=haut;u.volume=1;u.onend=u.onerror=suite;minuteur=setTimeout(suite,2500+txt.length*130);S.speak(u)};
  setTimeout(()=>phrase(0),amb==='klaxon'?900:amb?600:0)}
-$('go').onclick=async()=>{S?.cancel();try{source?.stop()}catch(e){}document.querySelectorAll('.c').forEach(c=>c.classList.remove('on'));pos=cible=0;fete=0;arches=[];sous='';$('dit').textContent='';fond?.stop();fond=null;
+$('go').onclick=async()=>{S?.cancel();bus&&(bus.gain.value=.9);try{source?.stop()}catch(e){}document.querySelectorAll('.c').forEach(c=>c.classList.remove('on'));pos=cible=0;fete=0;silence();arches=[];sous='';$('dit').textContent='';silence();fond=null;
  const m=++tour,nom=$('voix').value;try{a??=new AudioContext();a.resume()}catch(e){}prets=null;
  if(nom!=='tel'){$('go').disabled=$('voix').disabled=true;$('dit').textContent='Préparation du direct…';
   try{prets=await preparer(nom);$('etat').textContent='Voix prête.'}
   catch(e){$('etat').textContent='La voix d’homme n’a pas pu démarrer : '+e.message+'. Voix du téléphone utilisée.'}
   $('go').disabled=$('voix').disabled=false}
- a.resume();fond=bruit(2,.035,true);$('v').scrollIntoView({behavior:'smooth'});$('go').textContent='↻ Recommencer';setTimeout(()=>dire(0,m),300)};
+ a.resume();ambiance();fond=true;$('v').scrollIntoView({behavior:'smooth'});$('go').textContent='↻ Recommencer';setTimeout(()=>dire(0,m),300)};
 </script></html>

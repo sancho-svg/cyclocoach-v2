@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 75</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 76</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1693,6 +1693,43 @@ const coach71=coach;coach=()=>{coach71();const c=$('coach');(sessions()||[]).for
  /* le tracé fléché suit le relief, lui aussi avant le choix des parcours */
  const ap=d.querySelector('.apercu'),bloc=d.querySelector('.efforts');if(ap&&bloc)bloc.after(ap);
  if(!i&&s.blocs)c.querySelector('.hero')?.insertAdjacentHTML('beforeend',html)})};
+coach();
+</script>
+<style>.minimap{height:340px;border-radius:14px;overflow:hidden;background:#e9e5da;color:#222;position:relative;z-index:0;isolation:isolate}.minimap .commune{background:#fff;border:1px solid #555;border-radius:6px;color:#111;font:600 12px/1.3 system-ui,sans-serif;padding:1px 6px;white-space:nowrap;width:auto!important;height:auto!important;transform:translate(-50%,-140%)}.apercu .bouger{width:100%;margin-top:6px}</style>
+<script>
+/* v76 : le parcours fléché sur une vraie carte, avec les villages. Sans internet, le tracé simple reste affiché. */
+const NOMS_PARCOURS=new WeakMap(),CARTES=new Set();
+async function villagesDe(pts){if(NOMS_PARCOURS.has(pts))return NOMS_PARCOURS.get(pts);
+ const n=18,l=await Promise.all([...Array(n)].map(async(_,i)=>{const q=pts[Math.floor((i+.5)/n*(pts.length-1))],la=q[0]/RAD,lo=q[1]/RAD;
+  try{const c=commune(la,lo)||(await lire(`${GEOAPI}communes?lat=${la}&lon=${lo}&fields=nom`))[0];return c?{nom:c.nom,ll:[la,lo]}:null}catch(e){return null}}));
+ const out=[];for(const v of l)if(v&&!out.some(o=>o.nom===v.nom))out.push(v);if(out.length)NOMS_PARCOURS.set(pts,out);return out}
+async function monterCarte(a){const d=a.closest('details[data-k]'),r=d&&ROUTES[d.dataset.k];
+ if(!r?.pts?.length||a.dataset.carte||navigator.onLine===false)return;a.dataset.carte=1;
+ try{await leaflet()}catch(e){delete a.dataset.carte;return}
+ if(!a.isConnected)return;
+ const s=(sessions()||[]).find(x=>x.key===d.dataset.k),ll=r.pts.map(p=>[p[0]/RAD,p[1]/RAD]),boite=document.createElement('div');boite.className='minimap';
+ a.querySelector('svg.forme')?.remove();a.prepend(boite);
+ const map=L.map(boite,{dragging:false,scrollWheelZoom:false,touchZoom:false});CARTES.add(map);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+ const ligne=L.polyline(ll,{color:'#d9480f',weight:4}).addTo(map);map.fitBounds(ligne.getBounds(),{padding:[18,18]});
+ let efforts=[];try{if(s?.blocs)efforts=prevus(s,r.pts)}catch(e){}
+ for(const e of efforts){const seg=ll.filter((q,i)=>r.pts[i][3]>=e.a&&r.pts[i][3]<=e.b);if(seg.length>1)L.polyline(seg,{color:'#1c4fd6',weight:7}).addTo(map)}
+ const couche=L.layerGroup().addTo(map);let villages=[];
+ const dessine=()=>{couche.clearLayers();const z=map.getZoom(),px=ll.map(q=>{const p=map.project(q,z);return[p.x,p.y]}),vue=map.getBounds().pad(.2),pris=[];
+  for(const f of jalons(px,55)){const pos=map.unproject([f.x,f.y],z);if(!vue.contains(pos)||pris.some(q=>Math.hypot(q[0]-f.x,q[1]-f.y)<20))continue;pris.push([f.x,f.y]);
+   L.marker(pos,{interactive:false,keyboard:false,icon:L.divIcon({className:'fleche',iconSize:[18,18],iconAnchor:[9,9],html:`<svg width="18" height="18" viewBox="-10 -10 20 20" style="transform:rotate(${f.a.toFixed(0)}deg)"><path d="M-6,-7L7,0L-6,7L-2,0Z" fill="#fff" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/></svg>`})}).addTo(couche)}
+  L.circleMarker(ll[0],{radius:7,color:'#fff',weight:2,fillColor:'#e8333a',fillOpacity:1}).addTo(couche);
+  const places=[];for(const v of villages){const p=map.project(v.ll,z),w=v.nom.length*7+14;if(places.some(q=>Math.abs(q.x-p.x)<(q.w+w)/2&&Math.abs(q.y-p.y)<22))continue;places.push({x:p.x,y:p.y,w});
+   L.marker(v.ll,{interactive:false,keyboard:false,icon:L.divIcon({className:'commune',html:esc(v.nom),iconSize:null})}).addTo(couche)}};
+ map.on('zoomend moveend',dessine);dessine();
+ const texte=a.querySelector('small');if(texte)texte.textContent='Point rouge : départ. Les flèches donnent le sens.'+(efforts.length?' En bleu : tes efforts.':'');
+ const b=document.createElement('button');b.type='button';b.className='bouger';b.textContent='Déplacer la carte';
+ b.onclick=()=>{const libre=!map.dragging.enabled();for(const h of[map.dragging,map.touchZoom])libre?h.enable():h.disable();b.textContent=libre?'Bloquer la carte':'Déplacer la carte'};a.append(b);
+ villagesDe(r.pts).then(v=>{villages=v;if(a.isConnected)dessine()})}
+/* la carte n'est créée que lorsqu'elle devient visible */
+const voirCartes=window.IntersectionObserver&&new IntersectionObserver(l=>{for(const e of l)if(e.isIntersecting){voirCartes.unobserve(e.target);monterCarte(e.target)}},{rootMargin:'200px'});
+const coach76=coach;coach=()=>{for(const m of CARTES)try{m.remove()}catch(e){}CARTES.clear();voirCartes?.disconnect();coach76();if(voirCartes)for(const a of $('coach').querySelectorAll('.apercu'))voirCartes.observe(a)};
+addEventListener('online',()=>coach());
 coach();
 </script>
 </body></html>

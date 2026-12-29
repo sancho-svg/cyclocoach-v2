@@ -185,7 +185,7 @@ $('per').onclick=e=>{if(e.target.dataset.m!==undefined){period=+e.target.dataset
 function add(r){if(rides.some(x=>Math.abs(x.start-r.start)<60))return false;rides.push(r);return true}
 $('fit').onchange=async e=>{let ok=0,dup=0;const bad=[];
  for(const f of e.target.files){$('msg').textContent='Analyse de '+f.name+'…';
-  try{const r=analyse(parseFit(await f.arrayBuffer()),f.name);if(add(r))ok++;else{rides[rides.findIndex(x=>Math.abs(x.start-r.start)<60)]=r;dup++}}catch(x){bad.push(f.name+' ('+x.message+')')}
+  try{const r=analyse(parseFit(await f.arrayBuffer()),f.name);if(add(r))ok++;else{rides[rides.findIndex(x=>Math.abs(x.start-r.start)<60)]=r;dup++}}catch(x){bad.push(f.name+' ('+(x instanceof RangeError?'fichier abîmé ou incomplet':x.message)+')')}
   await new Promise(r=>setTimeout(r))}
  rides.sort((a,b)=>a.start-b.start);
  $('msg').textContent=`${ok} importée(s), ${dup} mise(s) à jour. ${bad.length?'Refusés : '+bad.join(', ')+'. ':''}${store()?'':'Enregistrement impossible sur ce navigateur : fais une sauvegarde.'}`;
@@ -194,12 +194,13 @@ $('rest').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text
   const good=j.app===KEY&&j.rides.every(r=>[r.start,r.dist,r.time,r.gain,...r.z].every(Number.isFinite)&&r.c.length===8);
   if(!good)throw 0;
   const num=a=>Array.isArray(a)&&a.every(Number.isFinite);
+  for(const k of['cyclocoach_boire','cyclocoach_voix','cyclocoach_cap'])if(typeof j.prefs?.[k]==='string'&&localStorage.getItem(k)===null)localStorage.setItem(k,j.prefs[k]);
   for(const[k,r]of Object.entries(j.routes||{}))if(/^\d{4}-\d\d-\d\d$/.test(k)&&!ROUTES[k]&&r?.st&&num(r.st.prof)&&num([r.st.km,r.st.up,r.st.mid,r.st.steep,r.st.wall])&&Array.isArray(r.pts)&&r.pts.every(num))ROUTES[k]={key:k,name:'',cad:[],hr:Number(r.hr)||135,pts:r.pts,st:r.st};
   gardeRoutes();if(j.plan&&j.plan.dispo){plan={...j.plan,...plan,forme:{...j.plan.forme,...plan.forme},ressenti:{...j.plan.ressenti,...plan.ressenti},seances:{...j.plan.seances,...plan.seances},poids:{...j.plan.poids,...plan.poids},dispo:{...j.plan.dispo,...plan.dispo},blocs:{...j.plan.blocs,...plan.blocs},semaines:{...j.plan.semaines,...plan.semaines},renfo:{...j.plan.renfo,...plan.renfo},excuses:{...j.plan.excuses,...plan.excuses},semainesH:{...j.plan.semainesH,...plan.semainesH},...(plan.adapt?.length?{}:Object.fromEntries(['delta','vol','adapt','evalue'].filter(k=>j.plan[k]!==undefined).map(k=>[k,k==='evalue'?{...j.plan[k],...plan[k]}:j.plan[k]]))),obj:plan.obj||(['vam','endu','bike'].includes(j.plan.obj)?j.plan.obj:'vam')};try{localStorage.setItem('cyclocoach_plan',JSON.stringify(plan))}catch(e){}}let n=0;j.rides.forEach(r=>{if(add(r))n++});rides.sort((a,b)=>a.start-b.start);
   $('msg').textContent=n+' sortie(s) restaurée(s).'+(store()?'':' Enregistrement impossible sur ce navigateur.');render()
  }catch(x){$('msg').textContent='Ce fichier n’est pas une sauvegarde CycloCoach.'}e.target.value=''};
 (window.claude?window.claude.use('downloads'):Promise.resolve({save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click()}})).then(dl=>{if(!dl)return;$('save').hidden=false;$('save').onclick=async()=>{
- try{await dl.save({filename:'cyclocoach-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify({app:KEY,rides,plan,routes:ROUTES})});$('msg').textContent='Sauvegarde proposée au téléchargement.'}catch(x){$('msg').textContent='Sauvegarde non enregistrée. Réessaie.'}}});
+ try{await dl.save({filename:'cyclocoach-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify({app:KEY,rides,plan,routes:ROUTES,prefs:Object.fromEntries(['cyclocoach_boire','cyclocoach_voix','cyclocoach_cap'].map(k=>[k,localStorage.getItem(k)]).filter(x=>x[1]!==null))})});$('msg').textContent='Sauvegarde proposée au téléchargement.'}catch(x){$('msg').textContent='Sauvegarde non enregistrée. Réessaie.'}}});
 render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 const DAY=864e5,iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
@@ -208,7 +209,8 @@ const savePlan=()=>{try{localStorage.setItem('cyclocoach_plan',JSON.stringify(pl
 const load=r=>r.time/3600*100*(r.ht?(r.hr/r.ht/175)**2:.55);
 function sessions(){
  const now=Date.now()/1000,since=n=>rides.filter(r=>r.dist>=100&&r.start>now-n*86400);
- const r42=since(42),r90=since(90).filter(r=>!r.indoor);
+ const r42=since(42);let r90=since(90).filter(r=>!r.indoor);
+ const reprise=!r90.length;if(reprise)r90=rides.filter(r=>r.dist>=100&&!r.indoor).slice(-10);
  if(!r90.length)return null;
  const v=sum(r90,r=>r.dist)/sum(r90,r=>r.time)*3.6,long=Math.max(1,...r42.filter(r=>!r.indoor).map(r=>r.time/3600));
  const week=sum(since(7),load),base=sum(r42,load)/6,tired=base>0&&week>1.3*base;
@@ -224,6 +226,7 @@ function sessions(){
    if(recent>180||prev==='climb'||prev==='long')type=recent>220?'easy':'endu';
    else type=obj==='bike'?'long':obj==='endu'?'endu':'climb';
    if(tired&&i<7&&type!=='endu')type='easy';
+   if(reprise)type='easy';
    if(ev){const left=Math.round((ev.t-d)/DAY);if(left>=0&&left<=7)type='easy';else if(left>7&&h>=4&&type!=='easy')type='long'}}
   const fait=i===0?rides.filter(r=>r.dist>=100&&iso(new Date(r.start*1000))===key):[];
   if(fait.length){out.push({key,d,done:true,rest:`Sortie faite : ${fr(sum(fait,r=>r.dist)/1000,1)} km, ${fr(sum(fait,r=>r.gain))} m de D+`});run=1;count++;prev='endu';continue}
@@ -242,7 +245,7 @@ function sessions(){
   s.hr={climb:'140 à 150 bpm dans les côtes',endu:'135 bpm maximum',long:'135 bpm maximum',easy:'122 bpm maximum'}[type];
   s.why=`${{climb:'But : monter plus vite à cardio maîtrisé.',endu:'But : consolider ton endurance.',long:'But : préparer les longues distances.',easy:'But : récupérer en tournant les jambes.'}[type]} ${goal.why} Ta plus longue sortie extérieure des 6 dernières semaines dure ${dur(long*3600)}, ta vitesse sur 3 mois est de ${fr(v,1)} km/h et ta VAM en 3-4 % de ${fr(st.c[3].vam)} m/h.${tired?' Ta charge des 7 derniers jours est élevée : volume réduit.':''}`;
   s.tech=type==='climb'?'Change de vitesse avant la pente, monte assis, mains souples, sans sprint en haut.':'Régularité, vitesse souple, boire avant la soif.';
-  s.why+=' Contenu : '+s.steps;out.push(s)}
+  if(reprise){s.name='Reprise en douceur';s.steps='Tu n’as pas roulé depuis longtemps : reste facile et écoute tes sensations.'}s.why+=' Contenu : '+s.steps;out.push(s)}
  return out}
 function event(){const e=plan.event;if(!e||!e.d)return null;const t=new Date(e.d+'T12:00:00');return t>Date.now()-DAY?{...e,t}:null}
 function choose(){
@@ -281,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 61</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 62</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1400,5 +1403,40 @@ async function relire(){const l=rides.filter(r=>r.an!==AN&&gardes.has(cleFit(r.s
 const coach61=coach;coach=()=>{coach61();if(!rides.length)return;const n=rides.filter(r=>gardes.has(cleFit(r.start))).length;
  $('coach').insertAdjacentHTML('beforeend',`<div class="vr card2" id="mes-fit"><h2>Mes fichiers FIT</h2><p><b>${n} sortie${n>1?'s':''} sur ${rides.length}</b> ${n>1?'ont leur':'a son'} fichier gardé dans le téléphone.</p>${n<rides.length?'<p class="m">Pour les autres, importe leurs FIT une dernière fois.</p>':'<p class="m">Tu n’as plus qu’à importer tes nouvelles sorties.</p>'}${gardeEtat?`<p role="status">${gardeEtat}</p>`:''}<p class="m">Les fichiers ne sont pas dans la sauvegarde.</p></div>`)};
 inventaire().then(async()=>{await relire();coach();view(document.body.dataset.v||'s')});
+</script>
+<script>
+/* v62 : partage depuis COROS, sauvegarde après import, carte préparée toute seule, retour Android, confirmations */
+const derniere=()=>{const t=+pref('cyclocoach_save',0);return t?`Dernière sauvegarde : ${new Date(t).toLocaleDateString('fr-FR')}.`:'Aucune sauvegarde pour le moment.'};
+const boutonSave=()=>`<br><button data-sauver class="p" style="width:100%;margin-top:8px">💾 Sauvegarder maintenant</button><small>${derniere()}</small>`;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sauver]');if(!b)return;$('save').click();b.textContent='✓ Sauvegarde dans Téléchargements'});
+$('fit').addEventListener('change',()=>{const attendre=()=>{const m=$('msg');if(/Analyse de/.test(m.textContent))return setTimeout(attendre,500);if(/(^|, )[1-9]\d* (importée|mise)/.test(m.textContent)&&!m.querySelector('[data-sauver]'))m.insertAdjacentHTML('beforeend',boutonSave())};setTimeout(attendre,600)});
+
+/* fichiers reçus par « Partager » */
+async function recevoir(){if(!window.caches)return;let c,k;try{c=await caches.open('partage');k=await c.keys()}catch(e){return}if(!k.length)return;
+ const fit=new DataTransfer(),gpx=[];
+ for(const q of k){const r=await c.match(q),nom=decodeURIComponent(r.headers.get('x-nom')||'sortie.fit'),b=await r.arrayBuffer();await c.delete(q);
+  if(/<gpx[\s>]/.test(new TextDecoder().decode(b.slice(0,600))))gpx.push([nom,b]);else fit.items.add(new File([b],nom))}
+ history.replaceState(null,'','./');
+ if(fit.files.length){$('fit').files=fit.files;$('fit').dispatchEvent(new Event('change'))}
+ for(const[nom,b]of gpx){const s=(sessions()||[]).find(x=>x.type);
+  if(!s){$('msg').textContent='GPX reçu, mais aucune séance prévue : coche tes disponibilités dans « Planning », puis partage-le à nouveau.';continue}
+  try{const g=readGpx(new TextDecoder().decode(b));saveRoute(s,g);coach();$('msg').textContent=`GPX « ${nom} » ajouté à la séance du ${s.d.toLocaleDateString('fr-FR')}.`}catch(x){$('msg').textContent=nom+' : '+x.message}}
+ view('s');scrollTo(0,0)}
+
+/* la carte hors connexion se prépare dès qu’un GPX est ajouté */
+const saveRoute62=saveRoute;saveRoute=(s,g)=>{saveRoute62(s,g);if(navigator.onLine===false)return;
+ setTimeout(async()=>{const etat=t=>{const e=$('coach').querySelector(`[data-hls="${s.key}"]`);if(e)e.textContent=t};
+  try{if(await prete(s.key))return;etat('Préparation automatique de la carte…');await prepare(s.key);etat('✓ Carte hors connexion prête')}catch(x){etat('À préparer avec internet avant de partir.')}},1500)};
+
+/* le bouton « retour » du téléphone ne ferme plus une sortie en cours */
+const open62=openRide;openRide=async f=>{const p=open62(f);if(R)history.pushState({sortie:1},'');await p};
+addEventListener('popstate',()=>{if(!R)return;if(!R.t0){stopRide();return}history.pushState({sortie:1},'');
+ R.note='Pour quitter, touche « Terminer ».';R.noteAt=Date.now();$('r-alert').textContent=R.note});
+/* « toucher encore » s’efface au bout de quelques secondes */
+$('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||(b.id!=='end'&&b.id!=='fin')||!b.dataset.ok)return;
+ setTimeout(()=>{delete b.dataset.ok;b.textContent=b.id==='end'?'⏹ Terminer et enregistrer':'Terminer sans enregistrer'},5000)});
+
+const coach62=coach;coach=()=>{coach62();for(const p of $('coach').querySelectorAll('p'))if(p.textContent.startsWith('💾 Pense à sauvegarder')){p.innerHTML='💾 Pense à sauvegarder.'+boutonSave()}};
+coach();view(document.body.dataset.v||'s');recevoir();
 </script>
 </body></html>

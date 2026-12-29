@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 64</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 65</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1169,7 +1169,7 @@ function groupes(){
  return G.filter(g=>g.e.length>1).sort((a,b)=>b.e.at(-1).start-a.e.at(-1).start)}
 const jj=t=>new Date(t*1000).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'});
 function blocMontees(){
- const sans=sorties52().filter(r=>!r.indoor&&!r.cl).length,G=groupes();
+ const sans=sorties52().filter(r=>!r.indoor&&!r.cl&&!(typeof manuelle==='function'&&manuelle(r))).length,G=groupes();
  return`<div class="an"><h2>Tes mêmes montées</h2>${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour repérer les montées : Réglages, « Importer des FIT », sélectionne tous tes fichiers.</p>`:''}${G.slice(0,6).map(g=>{const a=g.e[0],z=g.e.at(-1),d=Math.round(vam(z)-vam(a));
   return`<details><summary><b>${fr(g.ref.l/1000,1)} km à ${fr(g.ref.g/g.ref.l*100)} %</b> · ${g.e.length} passages · VAM ${d>0?'+':''}${d}</summary>${table(['Date','Durée','VAM','Cad.','FC'],g.e.slice(-5).map(x=>[jj(x.start),Math.floor(x.t/60)+':'+String(x.t%60).padStart(2,'0'),fr(vam(x)),x.c||'–',x.h||'–']))}<p><a href="https://www.openstreetmap.org/?mlat=${g.ref.a[0]}&mlon=${g.ref.a[1]}#map=15/${g.ref.a[0]}/${g.ref.a[1]}" target="_blank" rel="noopener">Voir le pied de la montée</a></p>${certitude(g.e.length,'passage')}</details>`}).join('')||(sans?'':'<p class="m">Aucune montée faite deux fois pour le moment.</p>')}</div>`}
 function blocRecords(){
@@ -1310,7 +1310,7 @@ async function conquerir(){if(conqEnCours||!aCalculer().length)return;conqEnCour
  try{localStorage.setItem('cyclocoach_communes',JSON.stringify(CONQ))}catch(e){}
  conqEnCours=false;render()}
 function blocConquetes(){
- const l=sorties52().filter(r=>!r.indoor),sans=l.filter(r=>!r.tr).length,n=Object.values(CONQ.n),neuf=n.filter(c=>c[1]>Date.now()/1000-30*86400).sort((a,b)=>b[1]-a[1]);
+ const l=sorties52().filter(r=>!r.indoor),sans=l.filter(r=>!r.tr&&!(typeof manuelle==='function'&&manuelle(r))).length,n=Object.values(CONQ.n),neuf=n.filter(c=>c[1]>Date.now()/1000-30*86400).sort((a,b)=>b[1]-a[1]);
  return`<div class="an" id="conquetes"><h2>Tes conquêtes</h2>${n.length?`<p class="big">${n.length} commune${n.length>1?'s':''}</p><p>${neuf.length?`<b>${neuf.length} nouvelle${neuf.length>1?'s':''}</b> sur 30 jours : ${neuf.slice(0,5).map(c=>esc(c[0])).join(', ')}${neuf.length>5?'…':''}`:'Aucune nouvelle commune sur 30 jours.'}</p>`:'<p class="m">Tes routes et tes communes, coloriées sortie après sortie.</p>'}
  ${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour les placer sur la carte : Réglages, « Importer des FIT ».</p>`:''}${conqEtat?`<p role="status">${conqEtat}</p>`:''}${l.some(r=>r.tr?.length)?'<button id="voir-carte" class="p">🗺️ Voir ma carte</button>':''}</div>`}
 async function ouvrirCarte(){await conquerir();if($('carte'))return;
@@ -1403,7 +1403,10 @@ async function relire(){const l=rides.filter(r=>r.an!==AN&&gardes.has(cleFit(r.s
   await new Promise(ok=>setTimeout(ok))}
  if(n){store();coach();render();view(document.body.dataset.v||'s')}return n}
 const coach61=coach;coach=()=>{coach61();if(!rides.length)return;const n=rides.filter(r=>gardes.has(cleFit(r.start))).length;
- $('coach').insertAdjacentHTML('beforeend',`<div class="vr card2" id="mes-fit"><h2>Mes fichiers FIT</h2><p><b>${n} sortie${n>1?'s':''} sur ${rides.length}</b> ${n>1?'ont leur':'a son'} fichier gardé dans le téléphone.</p>${n<rides.length?`<p class="m">Pour les autres, importe leurs FIT une dernière fois.</p><details><summary>Voir les sorties sans fichier (${rides.length-n})</summary>${rides.filter(r=>!gardes.has(cleFit(r.start))).reverse().map(r=>`<p class="m">${date(r)} : ${fr(r.dist/1000,1)} km, ${fr(r.gain)} m${r.indoor?' (intérieur)':''}<br><small>${esc(r.name||'')}</small></p>`).join('')}</details>`:'<p class="m">Tu n’as plus qu’à importer tes nouvelles sorties.</p>'}${gardeEtat?`<p role="status">${gardeEtat}</p>`:''}<p class="m">Les fichiers ne sont pas dans la sauvegarde.</p></div>`)};
+ const sans=rides.filter(r=>!gardes.has(cleFit(r.start))),avant=sans.filter(manuelle).length,reste=sans.filter(r=>!manuelle(r));
+ $('coach').insertAdjacentHTML('beforeend',`<div class="vr card2" id="mes-fit"><h2>Mes fichiers FIT</h2><p><b>${n} sortie${n>1?'s':''}</b> ${n>1?'ont leur':'a son'} fichier gardé dans le téléphone.</p>${avant?`<p class="m">${avant} sortie${avant>1?'s':''} saisie${avant>1?'s':''} sans fichier (avant ton compteur) : rien à faire.</p>`:''}${reste.length?`<p>Il manque le fichier de ${reste.length} sortie${reste.length>1?'s':''} : importe-le${reste.length>1?'s':''} une dernière fois.</p><details><summary>Voir lesquelles</summary>${reste.reverse().map(r=>`<p class="m">${date(r)} : ${fr(r.dist/1000,1)} km, ${fr(r.gain)} m<br><small>${esc(r.name||'')}</small></p>`).join('')}</details>`:'<p class="m">Tu n’as plus qu’à importer tes nouvelles sorties.</p>'}${gardeEtat?`<p role="status">${gardeEtat}</p>`:''}<p class="m">Les fichiers ne sont pas dans la sauvegarde.</p></div>`)};
+/* saisie à la main, ou antérieure au premier fichier du compteur */
+function manuelle(r){if(gardes.has(cleFit(r.start)))return false;const t=[...gardes].map(k=>+k.slice(4));return!/\.fit$/i.test(r.name||'')||(t.length>0&&r.start<Math.min(...t))}
 inventaire().then(async()=>{await relire();coach();view(document.body.dataset.v||'s');setTimeout(()=>annoncer(dedoublonner()))});
 </script>
 <script>
@@ -1447,6 +1450,8 @@ coach();view(document.body.dataset.v||'s');recevoir();
    ou, le même jour, ont la même distance et le même dénivelé alors que l'une n'a pas de fichier FIT. */
 let retires=[];try{retires=JSON.parse(localStorage.getItem('cyclocoach_doublons'))||[]}catch(e){}
 function memeSortie(a,b){const dt=Math.abs(a.start-b.start),court=Math.min(a.time,b.time),dd=Math.abs(a.dist-b.dist);
+ const main=x=>!gardes.has(cleFit(x.start))&&!/\.fit$/i.test(x.name||'');
+ if(main(a)&&main(b))return dt<26*3600&&dd<=100&&Math.abs(a.gain-b.gain)<=10&&Math.abs(a.time-b.time)<=30;
  if(court>0&&Math.min(a.start+a.time,b.start+b.time)-Math.max(a.start,b.start)>=court*.5&&dd<=Math.max(a.dist,b.dist)*.5)return true;
  if(dt<26*3600&&a.dist>1000&&dd<=100&&Math.abs(a.time-b.time)<=30)return true;
  const fa=gardes.has(cleFit(a.start)),fb=gardes.has(cleFit(b.start));if(fa===fb||jour(a)!==jour(b)||a.dist<=1000)return false;

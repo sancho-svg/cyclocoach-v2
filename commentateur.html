@@ -87,11 +87,18 @@ const SOL=H*.8;
 function calque(w,h,flou,peindre){const c=document.createElement('canvas');c.width=w;c.height=h;const k=c.getContext('2d'),t=document.createElement('canvas');t.width=w;t.height=h;const q=t.getContext('2d');
  const garde=x;x=q;peindre(q);x=garde;k.filter=flou?`blur(${flou}px)`:'none';k.drawImage(t,0,0);if(flou){k.drawImage(t,-w,0);k.drawImage(t,w,0)}return c}
 function boule(q,X,Y,R,a,b){const g=q.createRadialGradient(X-R*.35,Y-R*.4,R*.1,X,Y,R);g.addColorStop(0,a);g.addColorStop(1,b);q.fillStyle=g;q.beginPath();q.arc(X,Y,R,0,7);q.fill()}
+/* le décor suit la saison de la sortie et change d'une sortie à l'autre */
+const M=D.mois??11,SAISON=M>=2&&M<=4?'printemps':M>=5&&M<=7?'ete':M>=8&&M<=10?'automne':'hiver',G0=D.graine||0;
+const FEUILLES={printemps:['#8fcf6a','#2f6b33'],ete:['#6fae4c','#1f4c28'],automne:['#e0a43a','#7a3b17'],hiver:null}[SAISON];
+const HERBE={printemps:['#6db04a','#336b2c'],ete:['#8aa648','#4f6a2a'],automne:['#85923f','#4a5524'],hiver:['#76906a','#3b5240']}[SAISON];
 const lointain=calque(1280,260,2.5,q=>{for(const[c,a,b,n]of[['#9dbccb',90,150,3],['#7ba58c',60,190,5],['#5d8f5c',34,220,9]]){q.fillStyle=c;q.beginPath();q.moveTo(0,260);for(let i=0;i<=1280;i+=8){const u=i/1280*Math.PI*2;q.lineTo(i,b-a*(.6+.4*Math.sin(u*n+n))-a*.25*Math.sin(u*n*3))}q.lineTo(1280,260);q.fill()}
- for(let i=0;i<260;i++)boule(q,hasard(i)*1280,212+hasard(i+7)*30,5+hasard(i+3)*9,'#5c9a50','#2c5c33')});
-const village=calque(1920,330,1.4,q=>{q.fillStyle='#5f9a45';q.fillRect(0,285,1920,45);for(let i=0;i<22;i++){const X=i*88+hasard(i)*50,h=hasard(i+40);
+ for(let i=0;i<260;i++)boule(q,hasard(i+G0)*1280,212+hasard(i+7)*30,5+hasard(i+3)*9,...(SAISON==='hiver'?['#7d8272','#43483d']:SAISON==='automne'?['#c58a3a','#6b4520']:['#5c9a50','#2c5c33']))});
+const village=calque(1920,330,1.4,q=>{q.fillStyle=HERBE[0];q.fillRect(0,285,1920,45);for(let i=0;i<22;i++){const X=i*88+hasard(i+G0)*50,h=hasard(i+40+G0);
   if(h<.22){const g=q.createLinearGradient(X-60,0,X+60,0);g.addColorStop(0,'#fbf1d8');g.addColorStop(1,'#d9c8a4');q.fillStyle=g;q.fillRect(X-60,205,120,85);poly('#7a3f2c',X-72,208,X-30,140,X+40,140,X+72,208);q.strokeStyle='#4b2e1c';q.lineWidth=5;q.beginPath();for(let k=-60;k<=60;k+=24){q.moveTo(X+k,206);q.lineTo(X+k,290)}q.moveTo(X-60,245);q.lineTo(X+60,245);q.stroke();q.fillStyle='#2d4a63';q.fillRect(X-40,255,22,24);q.fillRect(X+18,255,22,24);q.fillRect(X-12,215,22,22)}
-  else{q.fillStyle='#57391f';q.fillRect(X-6,235,12,60);for(let k=0;k<26;k++)boule(q,X+(hasard(i*31+k)-.5)*105,215+(hasard(i*17+k)-.5)*75,14+hasard(k+i)*15,'#6fae4c','#1f4c28');for(let k=0;k<12;k++)boule(q,X+(hasard(i*7+k)-.5)*100,215+(hasard(i*9+k)-.5)*65,3.5,'#ff7a5c','#a3101c')}}});
+  else{q.fillStyle='#57391f';q.fillRect(X-6,235,12,60);
+   if(!FEUILLES){q.strokeStyle='#4a3524';q.lineCap='round';for(let k=0;k<9;k++){const a=-Math.PI*(.1+.1*k+(hasard(i*11+k)-.5)*.08),l=24+hasard(i*31+k)*54,bx=X+Math.cos(a)*l,by=240+Math.sin(a)*l;q.lineWidth=5;q.beginPath();q.moveTo(X,243);q.lineTo(bx,by);q.stroke();q.lineWidth=2;q.beginPath();q.moveTo(bx,by);q.lineTo(bx-14,by-22);q.moveTo(bx,by);q.lineTo(bx+17,by-15);q.stroke()}}
+   else{for(let k=0;k<26;k++)boule(q,X+(hasard(i*31+k)-.5)*105,215+(hasard(i*17+k)-.5)*75,14+hasard(k+i)*15,...FEUILLES);
+    if(SAISON!=='ete')for(let k=0;k<14;k++)boule(q,X+(hasard(i*7+k)-.5)*100,215+(hasard(i*9+k)-.5)*65,3.5,...(SAISON==='printemps'?['#fff','#f3b6cd']:['#ff7a5c','#a3101c']))}}}});
 function spectateur(q,X,Y,n,leve){const c=TEINTES[n%6],h=92+hasard(n)*30,peau=['#f0c7a2','#d9a47b','#b9825c'][n%3];
  q.lineCap='round';q.strokeStyle=['#263445','#3d4a58','#54412f'][n%3];q.lineWidth=11;q.beginPath();q.moveTo(X-7,Y);q.lineTo(X-5,Y-h*.45);q.moveTo(X+7,Y);q.lineTo(X+5,Y-h*.45);q.stroke();
  const g=q.createLinearGradient(X-18,0,X+18,0);g.addColorStop(0,c);g.addColorStop(1,'#33404c');q.fillStyle=g;q.beginPath();q.roundRect(X-15,Y-h*.82,30,h*.4,10);q.fill();
@@ -118,7 +125,7 @@ function dessine(ms){const t=ms/1000,dt=Math.min(.05,t-avant||.016);avant=t;cons
  /* tout ce qui touche la route s'incline avec la pente */
  const a=-Math.atan(penteVue/100*1.6);x.save();x.translate(W/2,SOL);x.rotate(a);x.translate(-W/2,-SOL);
  bande(lointain,z*7,SOL-400);bande(village,z*26,SOL-385);
- let herbe=x.createLinearGradient(0,SOL-60,0,H);herbe.addColorStop(0,'#5f9a45');herbe.addColorStop(1,'#2e5b2a');x.fillStyle=herbe;x.fillRect(-200,SOL-60,W+400,H);
+ let herbe=x.createLinearGradient(0,SOL-60,0,H);herbe.addColorStop(0,HERBE[0]);herbe.addColorStop(1,HERBE[1]);x.fillStyle=herbe;x.fillRect(-200,SOL-60,W+400,H);
  bande(rangees[public_?1:0][Math.floor(t*4)%2&&public_?1:0],z*55,SOL-212+(public_?Math.sin(t*11)*2.5:0));
  if(public_){x.fillStyle='#d9dde1';x.fillRect(-200,SOL-82,W+400,7);x.fillRect(-200,SOL-52,W+400,5);for(let X=-200-(z*62)%54;X<W+200;X+=54)x.fillRect(X,SOL-82,5,44)}
  for(const q of arches)gantry(q);arches=arches.filter(q=>q.z-z>-55);

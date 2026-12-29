@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 67</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 68</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1547,9 +1547,10 @@ async function recit(r){
  etape(1,{amb:'arrivee',arche:['FLAMME ROUGE · DERNIER KM','rouge'],p:fin});
  const prof=[],vit=[],cad=[];let j=0,der=50;for(let i=0;i<=80;i++){const a0=j;while(j<P.length-1&&P[j].d<tot*i/80)j++;if(P[j]?.a!=null)der=Math.round(P[j].a);prof.push(der);
   const s=P.slice(Math.max(0,a0-5),j+6),dt=s.length>1?s.at(-1).t-s[0].t:0;vit.push(dt?Math.round((s.at(-1).d-s[0].d)/dt*3.6):Math.round(vmoy));const c=s.filter(q=>q.c>0);cad.push(s.length&&c.length>s.length*.3?Math.round(sum(c,q=>q.c)/c.length):0)}
- return{titre:`🚴 ${ton_.toUpperCase()} · ${jour.toUpperCase()}`,D:{P:prof,V:vit,C:P.length?cad:null,cl:C,km,h},T,cartes,arches}}
+ return{titre:`🚴 ${ton_.toUpperCase()} · ${jour.toUpperCase()}`,D:{P:prof,V:vit,C:P.length?cad:null,cl:C,km,h,mois:d.getMonth(),graine:graine%9973},T,cartes,arches}}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-tv]');if(!b)return;const r=sortieRacontee();if(!r)return;b.disabled=true;b.textContent='Préparation…';
- try{localStorage.setItem('cyclocoach_recit',JSON.stringify(await recit(r)));location.href='commentateur.html?v=67'}catch(x){console.error(x);b.textContent='Impossible de préparer le commentaire'}});
+ try{localStorage.setItem('cyclocoach_recit',JSON.stringify(await recit(r)));location.href='commentateur.html?v=68'}catch(x){console.error(x);b.textContent='Impossible de préparer le commentaire'}});
+$('fit').addEventListener('change',()=>{choisie=0});
 document.addEventListener('change',e=>{if(e.target.id==='tv-choix')choisie=+e.target.value});
 addEventListener('pageshow',e=>{if(e.persisted)coach()});
 const coach66=coach;coach=()=>{coach66();const c=$('bilanS'),l=racontables();if(c&&l.length)c.querySelector('h2').insertAdjacentHTML('afterend',`<p><button data-tv="voir" class="p" style="width:100%">🎬 Revivre ma sortie en direct</button></p><p><label>Sortie à revivre <select id="tv-choix" style="max-width:100%">${l.slice(-30).reverse().map(r=>`<option value="${r.start}"${r.start===sortieRacontee().start?' selected':''}>${date(r)} · ${fr(r.dist/1000,1)} km · ${fr(r.gain)} m D+</option>`).join('')}</select></label></p>`)};

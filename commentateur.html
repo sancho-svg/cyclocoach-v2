@@ -1,5 +1,5 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Le commentateur, ambiance Tour (essai)</title>
+<title>CycloCoach, l’étape du jour</title>
 <style>
 body{margin:0;background:#101418;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:0 12px 24px}
 header{background:#ffd400;color:#111;margin:0 -12px;padding:10px;font-weight:900;font-style:italic;font-size:1.25rem;border-bottom:6px solid #111}
@@ -17,23 +17,14 @@ small{color:#aab6bf}
 <p><label><b>Voix :</b> <select id="voix"><option value="tom">Homme : Tom</option><option value="pierre">Homme : Pierre</option><option value="gilles">Homme : Gilles (plus légère)</option><option value="tel">Voix du téléphone</option></select></label><br>
 <small id="etat">La voix d’homme se télécharge une seule fois (quelques dizaines de Mo, en Wi-Fi de préférence).</small></p>
 <div id="dit" aria-live="polite"></div>
-<div class="c" id="c1"><b>💪 Point fort</b><br>Cadence : 88 tr/min au début, 91 à la fin.</div>
-<div class="c" id="c2"><b>⛰️ La côte du jour</b><br>3,0 km à 3 % : 11 min 25.</div>
-<div class="c w" id="c3"><b>⚠️ À travailler</b><br>Cœur : 149 bpm de moyenne dans la côte.</div>
-<div class="c" id="c4"><b>🎯 Le défi</b><br>La même côte, à 145 bpm de moyenne au maximum.</div>
-<p><small>Page d’essai. Monte le son !</small></p>
+<div id="cartes"></div>
+<p><a href="./" style="color:#ffd400;font-weight:800">← Retour à CycloCoach</a></p>
+<p><small>Monte le son !</small></p>
 <script>
-const D={"P":[45,48,46,46,48,48,54,58,58,60,65,57,57,55,60,60,62,71,77,75,76,70,67,67,70,72,75,81,81,83,89,98,97,93,99,87,82,94,111,130,152,168,179,183,186,183,179,175,173,174,174,175,178,180,173,168,165,146,151,145,143,141,133,118,104,82,68,55,54,54,60,59,58,56,54,49,44,44,42,42,41],"c":[0.45120351544566145,0.5497802846461599],"km":30.494};
-/* chaque réplique : [position du coureur, carte, ambiance, ...[texte, débit, hauteur]] */
-const T=[
- [0,0,'klaxon',['Bonjour à toutes et à tous !',1.05,1.15],['Et bienvenue en direct sur les routes du Pays d’Auge !',1.15,1.25],['C’est Noël, on surveille la dinde… mais pas lui !',1.1,1],['Lui, il est sur son vélo !',1.2,1.35]],
- [.2,0,'',['Au programme :',.95,.95],['trente kilomètres et demi, deux cent trente-deux mètres de dénivelé, une heure vingt-sept d’effort !',1.2,1.05]],
- [.38,1,'foule',['Et regardez ces jambes !',1.15,1.3],['Quatre-vingt-huit tours par minute au départ…',.95,1],['quatre-vingt-onze à l’arrivée !',1.25,1.4],['Il ne faiblit pas, il mouline encore plus vite !',1.3,1.45]],
- [.45,0,'cloches',['Attention, attention…',.85,.85],['voici la côte.',.8,.8],['Trois kilomètres à trois pour cent.',1,.95]],
- [.55,2,'foule',['Il s’accroche !',1.25,1.2],['Il mouline ! Le public est debout !',1.35,1.35],['Allez, allez, allez !',1.5,1.55],['Il bascule au sommet ! Onze minutes vingt-cinq !',1.3,1.5]],
- [.68,3,'',['Mais, mais, mais…',.8,.85],['cent quarante-neuf battements de moyenne dans la montée.',1,.95],['Le cœur a parlé, mon cher Laurent : il faut l’écouter.',1,.9]],
- [.82,4,'cloches',['Son défi, pour la prochaine étape :',1.05,1.05],['la même côte, sans dépasser cent quarante-cinq de moyenne.',1.05,1],['Moins fort, mais plus malin !',1.15,1.2]],
- [1,0,'arrivee',['La flamme rouge ! Le dernier kilomètre !',1.3,1.35],['Il arrive ! Il est là !',1.45,1.55],['Quelle sortie ! Bravo, champion !',1.15,1.45]]];
+/* le récit est préparé par CycloCoach à partir de la dernière sortie */
+let R=null;try{R=JSON.parse(localStorage.getItem('cyclocoach_recit'))}catch(e){}
+const vide=!R?.T?.length;if(vide)R={titre:'🚴 Le commentateur',D:{P:Array(81).fill(50),c:[2,2],km:0},T:[],cartes:[],arches:{}};
+const D=R.D,T=R.T;
 const $=i=>document.getElementById(i),S=window.speechSynthesis;let x=$('v').getContext('2d');
 let a,tour=0,pos=0,cible=0,fete=0,fond;
 const fr=()=>(S?.getVoices()||[]).filter(v=>v.lang.startsWith('fr'));
@@ -78,6 +69,10 @@ function son(q){if(!a)return;if(q==='klaxon'){trompes(0);deuxTons(1.2)}
  if(q==='foule'){bruit(3,.45);cris(0,14);cloche(.2,14);corne(.5);sifflet(1.3)}
  if(q==='arrivee'){bruit(6,.65);cris(0,30);cloche(0,26);trompes(.2);corne(1.2);trompes(2.4);deuxTons(3.4);fete=1}}
 /* La retransmission : vue 3D derrière le coureur en jaune. Le relief vient de la sortie, le décor est dessiné. */
+document.querySelector('header').textContent=R.titre;
+R.cartes.forEach(([t,texte,w],k)=>{const d=document.createElement('div'),b=document.createElement('b');d.className='c'+(w?' w':'');d.id='c'+(k+1);b.textContent=t;d.append(b,document.createElement('br'),texte);$('cartes').append(d)});
+if(vide){$('go').disabled=true;$('etat').textContent='Ouvre cette page depuis CycloCoach : bouton « Revivre ma sortie en direct ».'}
+try{const v=localStorage.getItem('cyclocoach_voix_tv');if(v)$('voix').value=v;$('voix').onchange=()=>localStorage.setItem('cyclocoach_voix_tv',$('voix').value)}catch(e){}
 const cv=$('v'),W=cv.width,H=cv.height,lo=Math.min(...D.P),hi=Math.max(...D.P);
 const alt=u=>{const i=Math.min(79,Math.floor(u*80)),k=u*80-i;return D.P[i]+(D.P[i+1]-D.P[i])*k};
 const pente=u=>{const d=.015,p=Math.max(0,Math.min(1-d,u-d/2));return(alt(p+d)-alt(p))/(d*D.km*1000)*100};
@@ -167,7 +162,7 @@ function dessine(ms){const t=ms/1000,dt=Math.min(.05,t-avant||.016);avant=t;cons
 requestAnimationFrame(dessine);
 function dire(i,moi){if(moi!==tour)return;if(i>=T.length){$('go').textContent='↻ Revivre l’étape';sous='';silence();fond=null;return}
  const[ou,carte,amb,...m]=T[i];cible=ou;sous='';
- const P={0:['ÉTAPE DU JOUR · 25 DÉCEMBRE','jaune'],3:['CÔTE DU JOUR · 3 KM À 3 %','noir'],4:['SOMMET','noir'],6:['PROCHAIN DÉFI','jaune'],7:['FLAMME ROUGE · DERNIER KM','rouge']}[i];if(P)arche(...P);
+ const P=R.arches[i];if(P)arche(...P);
  if(i===T.length-1)setTimeout(()=>{if(moi===tour)arche('ARRIVÉE','jaune')},2600);if(carte)$('c'+carte).classList.add('on');if(amb)son(amb);
  const phrase=j=>{if(moi!==tour)return;if(j>=m.length){setTimeout(()=>dire(i+1,moi),amb?900:450);return}
   const[txt,debit,haut]=m[j];sous=txt;let fini=false,minuteur;const suite=()=>{if(fini||moi!==tour)return;fini=true;clearTimeout(minuteur);setTimeout(()=>phrase(j+1),debit<.9?350:60)};

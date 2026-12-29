@@ -281,7 +281,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 57</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 58</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -593,7 +593,7 @@ bilanCard=()=>{const r=rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).at(-1);if
   if(P.cad)(cad>=P.cad-2?ok:mieux).push(`Cadence moyenne ${fr(cad)} tr/min, contre ${fr(P.cad)} d’habitude.`)}
  const bloc=(t,l,vide)=>`<h3>${t}</h3>${l.length?`<ul>${l.map(y=>`<li>${y}</li>`).join('')}</ul>`:`<p class="m">${vide}</p>`}`;
  const resume=s?(rate.length?'Une partie des objectifs n’a pas été atteinte.':mieux.length?'Séance en bonne partie réussie, avec des points à travailler.':'Séance réussie.'):'Aucune séance n’était enregistrée ce jour-là : je compare avec tes 3 mois précédents.';
- return`<div class="vs card2" id="bilanS"><h2>Compte rendu du ${date(r)}</h2><p>Tu as roulé ${fr(km,1)} km avec ${fr(r.gain)} m de D+ en ${dur(r.time)}, à ${fr(km/r.time*3600,1)} km/h${hr?` et ${fr(hr)} bpm de moyenne`:''}. ${resume}</p>
+ return`<div class="vs card2" id="bilanS"><h2>Compte rendu du ${date(r)}</h2><p>Tu as roulé ${fr(km,1)} km avec ${fr(r.gain)} m de D+ en ${dur(r.time)}, à ${fr(km/r.time*3600,1)} km/h${hr?` et ${fr(hr)} bpm de moyenne`:''}. <span class="verd">${resume}</span></p>
  ${bloc('✅ Réussi',ok,'Rien de net à signaler.')}${bloc('🎯 À améliorer',mieux,'Rien de particulier.')}${s?bloc('❌ Non atteint',rate,'Rien : tout ce qui était mesurable est atteint ou proche.'):''}
  <details${x?'':' open'}><summary>Mon ressenti${x?` : effort ${Number(x.e)}/10`:''}</summary>${sel('r-e','Effort sur 10',[...Array(10)].map((_,i)=>i+1),x?x.e-1:4)}${sel('r-d','Douleurs',['Aucune','Légères','Fortes'],x?.d??0)}<button id="rok" data-d="${d}" class="p">Enregistrer</button></details></div>`};
 const coach9=coach;
@@ -1230,7 +1230,26 @@ const coach52=coach;coach=()=>{coach52();const c=$('coach'),p=priorite();
  if(p){const h=`<div class="vs an"><h2>Ta priorité</h2><p><b>${p.titre}</b><br>${p.txt}</p>${certitude(p.n,'sortie')}</div>`;
   const a=c.querySelector('.vs.card2')||c.querySelector('.hero')?.parentElement;a?a.insertAdjacentHTML('afterend',h):c.insertAdjacentHTML('afterbegin',h)}
  c.insertAdjacentHTML('beforeend',blocZones())};
-render();view(document.body.dataset.v||'s');
+/* v58 : une seule carte après la sortie (résumé, priorité, compte rendu) */
+function reunir(){const c=$('coach'),bil=$('bilanS');if(!bil)return;
+ const cartes=[...c.querySelectorAll('div.vs')],titre=t=>cartes.find(e=>e!==bil&&e.querySelector('h2')?.textContent.startsWith(t));
+ const res=titre('Résumé du'),pri=titre('Ta priorité'),der=sorties52().at(-1),dehors=rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).at(-1);
+ if(res&&der!==dehors)return;
+ const p=priorite(),agir=p&&p.titre!=='Continuer comme ça',conseil=res?.querySelector('p:last-of-type');
+ const ressenti=bil.querySelector(':scope>details'),verd=bil.querySelector('.verd'),chiffres=res?res.querySelector('p'):bil.querySelector(':scope>p');
+ const detail=document.createElement('details');detail.innerHTML='<summary>Voir le détail</summary>';
+ detail.append(...[...bil.children].filter(e=>e!==ressenti&&!['H2'].includes(e.tagName)&&e!==bil.querySelector(':scope>p')));
+ const carte=document.createElement('div');carte.className='vs card2 an';carte.id='bilanS';
+ carte.innerHTML=`<h2>Ta dernière sortie : ${date(dehors)}</h2>`;
+ carte.append(chiffres);if(res)chiffres.querySelector('.verd')?.remove();
+ if(verd){const t=verd.textContent,v=document.createElement('p');v.textContent=t;
+  if(t.startsWith('Aucune séance')){verd.remove();v.className='m';detail.querySelector('summary').after(v)}else{v.innerHTML=`<b>${t}</b>`;if(res)carte.append(v)}}
+ if(agir)carte.insertAdjacentHTML('beforeend',`<p><b>Ta priorité : ${p.titre}</b><br>${p.txt}</p>${certitude(p.n,'sortie')}`);
+ if(conseil&&(!agir||conseil.textContent.includes('Grosse sortie')))carte.append(conseil);
+ carte.append(detail,ressenti);
+ (res||bil).before(carte);bil.remove();res?.remove();pri?.remove()}
+const coachR=coach;coach=()=>{coachR();reunir()};
+coach();render();view(document.body.dataset.v||'s');
 </script>
 <style>
 /* v54 : le cycliste en fond */

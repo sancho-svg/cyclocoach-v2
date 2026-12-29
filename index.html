@@ -1123,4 +1123,114 @@ nav{border-radius:22px 22px 0 0;border:0;box-shadow:0 -6px 20px #0f2a1f26;overfl
 nav button{background:none;color:var(--m)}nav button[aria-pressed=true]{background:none;color:var(--a);box-shadow:inset 0 4px 0 var(--a);font-weight:800}
 .partir{box-shadow:0 8px 18px #0004}
 </style>
+<style>
+#out .an,#coach .an{background:var(--s);border-radius:14px;padding:4px 14px 12px;margin:12px 0}
+.an .q{display:block;width:100%;text-align:left;margin:6px 0}
+.an .sur{display:inline-block;font-size:.8rem;opacity:.75;border:1px solid currentColor;border-radius:20px;padding:1px 9px;margin-top:6px}
+.an input{width:5.5em}
+</style>
+<script>
+/* v52 : montées comparées, records, 30 jours, fin de sortie, questions au coach, priorité, certitude, zones cardiaques.
+   Analyse seulement : aucune fonction de guidage n'est modifiée. */
+function montees(rec){
+ const P=[];let d0=null;
+ for(const r of rec){const a=r[78]??r[2];if(r[253]===undefined||r[5]===undefined||a===undefined||r[0]===undefined||r[1]===undefined)continue;
+  if(Math.abs(r[0])>=2147483647)continue;
+  P.push({t:r[253],d:r[5]/100,a:a/5-500,la:r[0]*180/2147483648,lo:r[1]*180/2147483648,c:r[4],h:r[3]})}
+ const alt=P.map((q,i)=>{const w=P.slice(Math.max(0,i-4),i+5);return w.reduce((m,x)=>m+x.a,0)/w.length});
+ const out=[];let bas=0,haut=0;
+ const garder=()=>{let s=bas;while(s<haut&&(alt[s+10]??1e9)-alt[s]<(P[Math.min(s+10,haut)].d-P[s].d)*.015)s++;
+  const L=P[haut].d-P[s].d,G=alt[haut]-alt[s];if(L<400||G<20||G/L<.03)return;
+  let t=0,h=0,ht=0,c=0,ct=0;for(let j=s+1;j<=haut;j++){const q=P[j],dt=q.t-P[j-1].t;if(!(dt>0&&dt<=10)||(q.d-P[j-1].d)/dt<=.8)continue;t+=dt;if(q.h){h+=q.h*dt;ht+=dt}if(q.c>0){c+=q.c*dt;ct+=dt}}
+  if(t<60)return;const r5=x=>+x.toFixed(5);
+  out.push({a:[r5(P[s].la),r5(P[s].lo)],b:[r5(P[haut].la),r5(P[haut].lo)],l:Math.round(L),g:Math.round(G),t:Math.round(t),h:ht?Math.round(h/ht):0,c:ct?Math.round(c/ct):0})};
+ for(let i=1;i<P.length;i++){
+  if(alt[i]>alt[haut])haut=i;
+  if(alt[haut]-alt[i]>10||P[i].d-P[haut].d>300){garder();bas=haut=i}
+  else if(alt[i]<=alt[bas]){bas=haut=i}}
+ if(P.length)garder();
+ return out.slice(0,40)}
+function finSortie(rec){
+ const M=[];for(let i=1;i<rec.length;i++){const q=rec[i],dt=q[253]-rec[i-1][253];if(dt>0&&dt<=10&&q[4]>0)M.push([q[4],q[3]||0,dt])}
+ const T=M.reduce((m,x)=>m+x[2],0);if(T<3600)return null;
+ const part=(a,b)=>{let s=0,c=0,t=0,h=0,ht=0;for(const[cad,hr,dt]of M){if(s>=a*T&&s<b*T){c+=cad*dt;t+=dt;if(hr){h+=hr*dt;ht+=dt}}s+=dt}return[Math.round(c/t),ht?Math.round(h/ht):0]};
+ const p=part(0,1/3),f=part(2/3,1.01);return{c1:p[0],h1:p[1],c3:f[0],h3:f[1]}}
+const analyse52=analyse;analyse=(fit,name)=>{const r=analyse52(fit,name);try{r.cl=r.indoor?[]:montees(fit.rec);r.fin=finSortie(fit.rec)}catch(x){}return r};
+
+const certitude=(n,quoi)=>`<span class="sur">${n>=5?'Solide':n>=2?'Tendance':'À confirmer'} : ${n} ${quoi}${n>1?'s':''}</span>`;
+const sorties52=()=>rides.filter(r=>r.dist>=100);
+const vam=m=>m.g/m.t*3600;
+function groupes(){
+ const G=[];for(const r of sorties52())if(!r.indoor)for(const m of r.cl||[]){
+  const x=G.find(g=>metres(g.ref.a,m.a)<=100&&metres(g.ref.b,m.b)<=100&&Math.abs(g.ref.l-m.l)/g.ref.l<=.15);
+  const e={...m,start:r.start};if(x){if(x.e.at(-1).start!==r.start)x.e.push(e)}else G.push({ref:m,e:[e]})}
+ return G.filter(g=>g.e.length>1).sort((a,b)=>b.e.at(-1).start-a.e.at(-1).start)}
+const jj=t=>new Date(t*1000).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'});
+function blocMontees(){
+ const sans=sorties52().filter(r=>!r.indoor&&!r.cl).length,G=groupes();
+ return`<div class="an"><h2>Tes mêmes montées</h2>${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour repérer les montées : Réglages, « Importer des FIT », sélectionne tous tes fichiers.</p>`:''}${G.slice(0,6).map(g=>{const a=g.e[0],z=g.e.at(-1),d=Math.round(vam(z)-vam(a));
+  return`<details><summary><b>${fr(g.ref.l/1000,1)} km à ${fr(g.ref.g/g.ref.l*100)} %</b> · ${g.e.length} passages · VAM ${d>0?'+':''}${d}</summary>${table(['Date','Durée','VAM','Cad.','FC'],g.e.slice(-5).map(x=>[jj(x.start),Math.floor(x.t/60)+':'+String(x.t%60).padStart(2,'0'),fr(vam(x)),x.c||'–',x.h||'–']))}<p><a href="https://www.openstreetmap.org/?mlat=${g.ref.a[0]}&mlon=${g.ref.a[1]}#map=15/${g.ref.a[0]}/${g.ref.a[1]}" target="_blank" rel="noopener">Voir le pied de la montée</a></p>${certitude(g.e.length,'passage')}</details>`}).join('')||(sans?'':'<p class="m">Aucune montée faite deux fois pour le moment.</p>')}</div>`}
+function blocRecords(){
+ const l=sorties52();if(!l.length)return'';const max=f=>l.reduce((a,b)=>f(b)>f(a)?b:a);
+ const d=max(r=>r.dist),g=max(r=>r.gain),t=max(r=>r.time);
+ const m=l.filter(r=>!r.indoor).flatMap(r=>(r.cl||[]).filter(x=>x.l>=1000).map(x=>({...x,start:r.start}))).sort((a,b)=>vam(b)-vam(a))[0];
+ return`<div class="an"><h2>Tes records</h2>${table(['','Record'],[['Distance',fr(d.dist/1000,1)+' km',d],['Dénivelé',fr(g.gain)+' m',g],['Durée',dur(t.time),t],...(m?[['VAM (1 km et plus)',fr(vam(m))+' m/h',m]]:[])].map(([n,v,r])=>[n+'<br><small>'+jj(r.start)+'</small>',v]))}</div>`}
+function bloc30(){
+ const now=Date.now()/1000,p=(a,b)=>sorties52().filter(r=>r.start>now-a*86400&&r.start<=now-b*86400),A=p(30,0),B=p(60,30);
+ if(!A.length&&!B.length)return'';const a=stats(A),b=stats(B),h=l=>sum(l,r=>r.time)/3600;
+ const L=(n,x,y,k=0)=>[n,isFinite(x)?fr(x,k):'–',isFinite(y)?fr(y,k):'–'];
+ return`<div class="an"><h2>30 jours contre les 30 précédents</h2>${table(['','30 j','Avant'],[L('Sorties',A.length,B.length),L('km',a.dist,b.dist),L('D+ (m)',a.gain,b.gain),L('Heures',h(A),h(B),1),L('km/h',a.v,b.v,1),L('Cadence',a.cad,b.cad),L('FC',a.hr,b.hr)])}</div>`}
+function blocFin(){
+ const l=sorties52().filter(r=>r.fin&&r.time>=5400).slice(-5);if(!l.length)return'';
+ const d=sum(l,r=>r.fin.c3-r.fin.c1)/l.length;
+ return`<div class="an"><h2>Ta cadence en fin de sortie</h2><p>${d<=-4?`Elle baisse de <b>${fr(-d)} tr/min</b> sur le dernier tiers.`:'Elle <b>tient bien</b> jusqu’au bout.'}</p>${table(['Date','Début','Fin'],l.map(r=>[jj(r.start),r.fin.c1,r.fin.c3]))}<p class="m">Premier et dernier tiers du temps pédalé. Le relief peut jouer.</p>${certitude(l.length,'sortie')}</div>`}
+
+/* une seule priorité, tirée de la dernière sortie et confirmée par les précédentes */
+const cadCote=r=>{const u=r.c.slice(2),t=sum(u,k=>k.ct);return t>=300?sum(u,k=>k.cad)/t:null};
+function priorite(){
+ const l=sorties52().filter(r=>!r.indoor);if(!l.length)return null;const der=l.at(-1),cinq=l.slice(-5);
+ const ref=l.filter(r=>r.start>der.start-90*86400).map(cadCote).filter(x=>x),moy=ref.length?sum(ref,x=>x)/ref.length:0;
+ const fort=r=>{const t=sum(r.z,x=>x);return t?(r.z[3]+r.z[4])/t:0};
+ const R=[
+  [r=>fort(r)>.3,'Rouler plus doucement',`${fr(fort(der)*100)} % de ta dernière sortie au-dessus de 80 % de ta FC max. Garde une allure où tu peux parler.`],
+  [r=>r.fin&&r.fin.c3<=r.fin.c1-5,'Garder tes jambes souples jusqu’au bout','Ta cadence a chuté en fin de sortie. Mange tôt et passe un braquet plus petit avant d’être fatigué.'],
+  [r=>moy&&cadCote(r)!==null&&cadCote(r)<moy-3,'Mouliner davantage en côte',`Cadence en montée plus basse que d’habitude (${fr(cadCote(der)??NaN)} contre ${fr(moy)} tr/min). Change de vitesse plus tôt.`]];
+ for(const[test,titre,txt]of R)if(test(der))return{titre,txt,n:cinq.filter(test).length};
+ return{titre:'Continuer comme ça',txt:'Rien à corriger en priorité sur ta dernière sortie.',n:cinq.filter(r=>!R.some(x=>x[0](r))).length}}
+
+const QUESTIONS={
+ 'Est-ce que je progresse ?':()=>{const G=groupes();
+  if(G.length){const d=G.map(g=>(vam(g.e.at(-1))-vam(g.e[0]))/vam(g.e[0])),m=sum(d,x=>x)/d.length*100;
+   return[`Sur tes montées répétées, ta VAM ${m>=3?'<b>progresse</b>':m<=-3?'<b>recule</b>':'est <b>stable</b>'} (${m>0?'+':''}${fr(m)} % entre le premier et le dernier passage).`,G.length,'montée comparée']}
+  const now=Date.now()/1000,p=(a,b)=>sorties52().filter(r=>!r.indoor&&r.start>now-a*86400&&r.start<=now-b*86400),A=p(90,0),B=p(180,90);
+  const v=l=>{const u=stats(l).c.slice(2).filter(k=>k.t>0);return sum(u,k=>k.vam*k.t)/sum(u,k=>k.t)},a=v(A),b=v(B);
+  if(!(a>0&&b>0))return['Pas encore assez de sorties pour comparer.',0,'sortie'];
+  return[`VAM en montée sur 3 mois : <b>${fr(a)} m/h</b>, contre ${fr(b)} les 3 mois d’avant. Le vent et les parcours jouent.`,Math.min(A.length,B.length),'sortie']},
+ 'Quelle cadence me réussit en côte ?':()=>{const e=efficacite(),L=[2,3,4,5,6].filter(k=>e[k]?.best).map(k=>`${CL[k]} : autour de <b>${e[k].top.b} tr/min</b>`);
+  const n=sorties52().filter(r=>!r.indoor).length;
+  return L.length?[L.join('<br>'),n,'sortie']:['Aucune cadence ne se détache nettement pour le moment.',0,'sortie']},
+ 'Est-ce que je tiens la distance ?':()=>{const l=sorties52().filter(r=>r.start>Date.now()/1000-60*86400);if(!l.length)return['Pas de sortie depuis deux mois.',0,'sortie'];
+  const f=l.filter(r=>r.fin&&r.time>=5400),d=f.length?sum(f,r=>r.fin.c3-r.fin.c1)/f.length:null;
+  return[`Plus longue sortie sur 2 mois : <b>${fr(Math.max(...l.map(r=>r.dist))/1000)} km</b>.${d===null?'':d<=-4?' Ta cadence faiblit sur la fin.':' Ta cadence tient jusqu’au bout.'}`,l.length,'sortie']},
+ 'Suis-je en train de trop en faire ?':()=>{const now=Date.now()/1000,p=(a,b)=>sorties52().filter(r=>r.start>now-a*86400&&r.start<=now-b*86400),s=sum(p(7,0),load),m=sum(p(49,7),load)/6,n=p(49,7).length;
+  if(!m)return['Pas assez de sorties récentes pour le dire.',n,'sortie'];
+  return[s>1.3*m?'<b>Oui, attention</b> : ta semaine est bien plus chargée que d’habitude. Lève le pied.':s<.6*m?'Non : semaine plutôt <b>légère</b> par rapport à d’habitude.':'Non : ta charge de la semaine est <b>dans tes habitudes</b>.',n,'sortie']},
+ 'Que dois-je travailler en priorité ?':()=>{const p=priorite();return p?[`<b>${p.titre}.</b> ${p.txt}`,p.n,'sortie']:['Importe une sortie d’abord.',0,'sortie']}};
+function blocQuestions(){return`<div class="an"><h2>Demande à ton coach</h2>${Object.keys(QUESTIONS).map((q,i)=>`<button class="q" data-q="${i}">${q}</button>`).join('')}<div id="rep" aria-live="polite"></div></div>`}
+$('out').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;const f=Object.values(QUESTIONS)[+b.dataset.q];const[t,n,q]=f();$('rep').innerHTML=`<p>${t}</p>${n?certitude(n,q):''}`;b.after($('rep'))});
+const render52=render;render=()=>{render52();if(!rides.length)return;const o=$('out');
+ o.insertAdjacentHTML('afterbegin',blocQuestions());o.insertAdjacentHTML('beforeend',bloc30()+blocRecords()+blocMontees()+blocFin())};
+
+function blocZones(){
+ const f=plan.fc||{},rep=+f.repos,max=175;
+ const z=rep?[['1 Très facile',.5,.6],['2 Endurance',.6,.7],['3 Tempo',.7,.8],['4 Seuil',.8,.9],['5 Maximum',.9,1]].map(([n,a,b])=>[n,Math.round(rep+a*(max-rep))+' – '+Math.round(rep+b*(max-rep))]):null;
+ return`<div class="vr an"><h2>Tes zones cardiaques</h2><p><label>FC au repos <input id="fcr" type="number" inputmode="numeric" min="35" max="100" value="${f.repos||''}"></label></p><p><label>FC au seuil (si connue) <input id="fcs" type="number" inputmode="numeric" min="100" max="170" value="${f.seuil||''}"></label></p>${z?table(['Zone','bpm'],z)+(f.seuil?`<p>Seuil : <b>${f.seuil} bpm</b>.</p>`:''):'<p class="m">Saisis ta FC au repos (mesurée au réveil) pour afficher tes zones.</p>'}<p class="m">Calculées avec une FC max de ${max}. Repères seulement : les plafonds de tes séances ne changent pas.</p></div>`}
+$('coach').addEventListener('change',e=>{const k={fcr:['repos',35,100],fcs:['seuil',100,170]}[e.target.id];if(!k)return;const v=+e.target.value;plan.fc??={};
+ if(v>=k[1]&&v<=k[2])plan.fc[k[0]]=v;else delete plan.fc[k[0]];savePlan();coach();view('r')});
+const coach52=coach;coach=()=>{coach52();const c=$('coach'),p=priorite();
+ if(p){const h=`<div class="vs an"><h2>Ta priorité</h2><p><b>${p.titre}</b><br>${p.txt}</p>${certitude(p.n,'sortie')}</div>`;
+  const a=c.querySelector('.vs.card2')||c.querySelector('.hero')?.parentElement;a?a.insertAdjacentHTML('afterend',h):c.insertAdjacentHTML('afterbegin',h)}
+ c.insertAdjacentHTML('beforeend',blocZones())};
+render();view(document.body.dataset.v||'s');
+</script>
 </body></html>

@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 68</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 69</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1554,6 +1554,52 @@ $('fit').addEventListener('change',()=>{choisie=0});
 document.addEventListener('change',e=>{if(e.target.id==='tv-choix')choisie=+e.target.value});
 addEventListener('pageshow',e=>{if(e.persisted)coach()});
 const coach66=coach;coach=()=>{coach66();const c=$('bilanS'),l=racontables();if(c&&l.length)c.querySelector('h2').insertAdjacentHTML('afterend',`<p><button data-tv="voir" class="p" style="width:100%">🎬 Revivre ma sortie en direct</button></p><p><label>Sortie à revivre <select id="tv-choix" style="max-width:100%">${l.slice(-30).reverse().map(r=>`<option value="${r.start}"${r.start===sortieRacontee().start?' selected':''}>${date(r)} · ${fr(r.dist/1000,1)} km · ${fr(r.gain)} m D+</option>`).join('')}</select></label></p>`)};
+coach();view(document.body.dataset.v||'s');
+</script>
+<style>.parc{border:2px solid var(--l);border-radius:14px;padding:10px 12px;margin:10px 0}.parc .forme{width:96px;height:96px;float:right;margin-left:8px}.parc .forme polyline{fill:none;stroke:var(--a);stroke-width:2.5;stroke-linejoin:round}.parc button{width:100%}</style>
+<script>
+/* v69 : le coach propose 3 parcours pour chaque séance, tirés des sorties déjà roulées. Même règle de validation que pour un GPX importé. */
+const PARCOURS=new Map(),PROPOS={};
+async function parcoursDe(r){if(PARCOURS.has(r.start))return PARCOURS.get(r.start);let p=null;
+ try{const v=await dbDo('readonly',s=>s.get(cleFit(r.start)));if(v){const pts=[];
+  for(const q of parseFit(v.b.slice(0)).rec){const a=q[78]??q[2];if(q[0]===undefined||q[1]===undefined||a===undefined||Math.abs(q[0]|0)>=2147483647)continue;
+   pts.push(`<trkpt lat="${((q[0]|0)*180/2147483648).toFixed(6)}" lon="${((q[1]|0)*180/2147483648).toFixed(6)}"><ele>${(a/5-500).toFixed(1)}</ele></trkpt>`)}
+  if(pts.length>100){const gpx=pts.join('');p={g:readGpx(gpx)}}}}catch(e){}
+ PARCOURS.set(r.start,p);return p}
+const milieuDe=b=>(b[0]+b[1])/2;
+/* deux sorties sur le même tracé : presque tous les points de l'une sont près de l'autre */
+function memeTrace(a,b){const P=x=>x.pts.filter((q,i)=>!(i%Math.ceil(x.pts.length/60)));const B=b.pts.filter((q,i)=>!(i%Math.ceil(b.pts.length/600)));
+ return P(a).filter(q=>B.some(w=>metres(q,w)<200)).length/P(a).length>.75}
+async function chercher(s){const km=milieuDe(s.km),up=milieuDe(s.up);
+ const ecart=(k,u)=>Math.abs(k-km)/km+.6*Math.abs(u-up)/Math.max(150,up);
+ const cand=rides.filter(r=>!r.indoor&&r.dist/1000>=s.km[0]*.85&&r.dist/1000<=s.km[1]*1.15).sort((a,b)=>ecart(a.dist/1000,a.gain)-ecart(b.dist/1000,b.gain)).slice(0,60);
+ const bons=[],proches=[];
+ for(const r of cand){const p=await parcoursDe(r);if(!p)continue;const g=p.g,ok=judge(s,g).includes('parcours validé');
+  const boucle=metres(g.pts[0],g.pts.at(-1))<1500,o={r,g,ok,boucle,note:ecart(g.km,g.up)+(boucle?0:.3)};
+  (ok?bons:proches).push(o);if(bons.length>=18)break}
+ const tri=l=>l.sort((a,b)=>a.note-b.note),uniques=[];
+ for(const o of[...tri(bons),...tri(proches)]){if(!uniques.some(u=>memeTrace(u.g,o.g)))uniques.push(o);if(uniques.length>=12)break}
+ return uniques}
+function formeDe(g){const la=g.pts.map(q=>q[0]),lo=g.pts.map(q=>q[1]),c=Math.cos(la[0]),x0=Math.min(...lo),x1=Math.max(...lo),y0=Math.min(...la),y1=Math.max(...la),k=90/Math.max((x1-x0)*c,y1-y0,1e-9);
+ const pts=g.pts.filter((q,i)=>!(i%Math.ceil(g.pts.length/200))).map(q=>`${(5+((q[1]-x0)*c*k)+(90-(x1-x0)*c*k)/2).toFixed(1)},${(95-((q[0]-y0)*k)-(90-(y1-y0)*k)/2).toFixed(1)}`);
+ return`<svg class="forme" viewBox="0 0 100 100" role="img" aria-label="Forme du parcours"><polyline points="${pts.join(' ')}"/><circle cx="${pts[0].split(',')[0]}" cy="${pts[0].split(',')[1]}" r="5" fill="#f0654a"/></svg>`}
+function carteParcours(s,o,i){const g=o.g,noms=[];try{for(const t of[.2,.4,.6,.8]){const q=g.pts[Math.floor(t*(g.pts.length-1))],c=commune(q[0]/RAD,q[1]/RAD);if(c&&!noms.includes(c.nom))noms.push(c.nom)}}catch(e){}
+ const manque=o.ok?'':judge(s,g).split('À faire : ')[1]||'';
+ return`<div class="parc">${formeDe(g)}<b>Parcours ${i+1} : ${fr(g.km,1)} km, ${fr(g.up)} m de D+</b><br>${o.ok?'✅ Correspond à la séance':'⚠️ Proche, mais hors consigne : '+manque}<br><span class="m">Roulé le ${date(o.r)}${noms.length?' · vers '+noms.map(esc).join(', '):''}${o.boucle?'':' · départ et arrivée différents'}</span>${trace(g)}<button type="button" class="p" data-choisir="${s.key}" data-i="${i}">Choisir ce parcours</button></div>`}
+function montrer(k){const d=$('coach').querySelector(`details[data-k="${k}"] .prop`),s=(sessions()||[]).find(x=>x.key===k),p=PROPOS[k];if(!d||!s||!p)return;
+ const l=p.l.slice(p.page*3,p.page*3+3);
+ d.innerHTML=l.length?l.map((o,i)=>carteParcours(s,o,p.page*3+i)).join('')+(p.l.length>3?`<button type="button" data-autres="${k}" style="width:100%">Voir 3 autres parcours</button>`:'')+(p.l.filter(o=>o.ok).length<3?'<p class="m">Peu de tes anciens parcours entrent dans cette consigne : tu peux aussi vérifier un GPX.</p>':'')
+  :'<p>Aucune de tes sorties enregistrées n’approche cette consigne. Vérifie un GPX à la place.</p>'}
+$('coach').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.proposer){const k=t.dataset.proposer,s=(sessions()||[]).find(x=>x.key===k);t.disabled=true;t.textContent='Le coach cherche dans tes sorties…';
+  try{try{for(const c of new Set(Object.keys(CONQ.n).map(c=>c.slice(0,2)))){const l=await dbDo('readonly',x=>x.get('geo:'+c));if(l)GEO[c]=l}}catch(x){}
+   PROPOS[k]={l:await chercher(s),page:0};montrer(k);t.hidden=true}catch(x){console.error(x);t.disabled=false;t.textContent='Recherche impossible, réessayer'}}
+ else if(t.dataset.autres){const k=t.dataset.autres,p=PROPOS[k];p.page=(p.page+1)%Math.ceil(p.l.length/3);montrer(k)}
+ else if(t.dataset.choisir){const k=t.dataset.choisir,s=(sessions()||[]).find(x=>x.key===k),o=PROPOS[k]?.l[+t.dataset.i];if(!s||!o)return;
+  saveRoute(s,o.g);gpxStart[k]=[o.g.pts[0][0]/RAD,o.g.pts[0][1]/RAD];gpxMsg[k]=judge(s,o.g);coach();
+  const d=$('coach').querySelector(`details[data-k="${k}"]`);if(d){d.open=true;d.scrollIntoView({block:'start'})}$('msg').textContent='Parcours choisi : il est prêt pour le guidage.'}});
+const coach69=coach;coach=()=>{coach69();for(const s of sessions()||[]){const d=$('coach').querySelector(`details[data-k="${s.key}"]`),f=d?.querySelector('input[data-gpx]')?.closest('p');if(!f||!s.km)continue;
+ f.insertAdjacentHTML('beforebegin',`<p><button type="button" data-proposer="${s.key}" style="width:100%">🧭 Proposer 3 parcours</button></p><div class="prop"></div>`);if(PROPOS[s.key]){d.querySelector('[data-proposer]').hidden=true;montrer(s.key)}}};
 coach();view(document.body.dataset.v||'s');
 </script>
 </body></html>

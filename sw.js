@@ -1,4 +1,11 @@
-const C='cyclocoach-v1',F=['./','index.html','manifest.json','icon-192.png','icon-512.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F))));
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;
- e.respondWith(fetch(e.request).then(r=>{if(r.ok){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k))}return r}).catch(()=>caches.match(e.request)))});
+const C='cyclocoach-v1',F=['./','index.html','manifest.json','icon-192.png?v=3','icon-512.png?v=3'];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))))});
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+/* toujours demander au serveur la dernière version ; sans réseau (ou réseau trop lent), la copie du téléphone */
+self.addEventListener('fetch',e=>{const q=e.request;if(q.method!=='GET')return;
+ const ici=q.url.startsWith(self.location.origin);
+ const net=fetch(ici?q.url:q,ici?{cache:'no-cache'}:undefined).then(r=>{if(r.ok){const k=r.clone();e.waitUntil(caches.open(C).then(c=>c.put(q,k)))}return r});
+ const copie=()=>caches.match(q).then(r=>r||(q.mode==='navigate'?caches.match('index.html'):r));
+ e.respondWith(!ici?net.catch(copie):new Promise((ok,ko)=>{
+  const t=setTimeout(()=>copie().then(r=>r&&ok(r)),5000);
+  net.then(r=>{clearTimeout(t);ok(r)},x=>{clearTimeout(t);copie().then(r=>r?ok(r):ko(x))})}))});

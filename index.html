@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 63</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 64</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1394,7 +1394,9 @@ async function inventaire(){try{gardes=new Set((await dbDo('readonly',s=>s.getAl
 $('fit').addEventListener('change',async e=>{const F=[...e.target.files];let rates=0;navigator.storage?.persist?.();
  for(const f of F){let start,b;try{b=await f.arrayBuffer();start=analyse(parseFit(b),f.name).start}catch(x){continue}
   try{await dbDo('readwrite',s=>s.put({nom:f.name,b},cleFit(start)));gardes.add(cleFit(start))}catch(x){rates++}}
- gardeEtat=rates?`${rates} fichier(s) non gardé(s) : mémoire du téléphone insuffisante.`:'';coach();view(document.body.dataset.v||'s')});
+ gardeEtat=rates?`${rates} fichier(s) non gardé(s) : mémoire du téléphone insuffisante.`:'';
+ while(/Analyse de/.test($('msg').textContent))await new Promise(ok=>setTimeout(ok,300));
+ coach();view(document.body.dataset.v||'s');annoncer(dedoublonner())});
 async function relire(){const l=rides.filter(r=>r.an!==AN&&gardes.has(cleFit(r.start)));if(!l.length)return 0;let n=0;
  for(const r of l){try{const x=await dbDo('readonly',s=>s.get(cleFit(r.start))),i=rides.findIndex(q=>q.start===r.start);
    if(i>=0){rides[i]=analyse(parseFit(x.b),x.nom);n++}}catch(e){}
@@ -1402,7 +1404,7 @@ async function relire(){const l=rides.filter(r=>r.an!==AN&&gardes.has(cleFit(r.s
  if(n){store();coach();render();view(document.body.dataset.v||'s')}return n}
 const coach61=coach;coach=()=>{coach61();if(!rides.length)return;const n=rides.filter(r=>gardes.has(cleFit(r.start))).length;
  $('coach').insertAdjacentHTML('beforeend',`<div class="vr card2" id="mes-fit"><h2>Mes fichiers FIT</h2><p><b>${n} sortie${n>1?'s':''} sur ${rides.length}</b> ${n>1?'ont leur':'a son'} fichier gardé dans le téléphone.</p>${n<rides.length?`<p class="m">Pour les autres, importe leurs FIT une dernière fois.</p><details><summary>Voir les sorties sans fichier (${rides.length-n})</summary>${rides.filter(r=>!gardes.has(cleFit(r.start))).reverse().map(r=>`<p class="m">${date(r)} : ${fr(r.dist/1000,1)} km, ${fr(r.gain)} m${r.indoor?' (intérieur)':''}<br><small>${esc(r.name||'')}</small></p>`).join('')}</details>`:'<p class="m">Tu n’as plus qu’à importer tes nouvelles sorties.</p>'}${gardeEtat?`<p role="status">${gardeEtat}</p>`:''}<p class="m">Les fichiers ne sont pas dans la sauvegarde.</p></div>`)};
-inventaire().then(async()=>{await relire();coach();view(document.body.dataset.v||'s')});
+inventaire().then(async()=>{await relire();coach();view(document.body.dataset.v||'s');setTimeout(()=>annoncer(dedoublonner()))});
 </script>
 <script>
 /* v62 : partage depuis COROS, sauvegarde après import, carte préparée toute seule, retour Android, confirmations */
@@ -1438,5 +1440,30 @@ $('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!b|
 
 const coach62=coach;coach=()=>{coach62();for(const p of $('coach').querySelectorAll('p'))if(p.textContent.startsWith('💾 Pense à sauvegarder')){p.innerHTML='💾 Pense à sauvegarder.'+boutonSave()}};
 coach();view(document.body.dataset.v||'s');recevoir();
+</script>
+<script>
+/* v64 : doublons retirés tout seuls, et récupérables. Deux sorties sont le même trajet si :
+   elles se chevauchent dans le temps, ou ont des chiffres quasi identiques à un jour près,
+   ou, le même jour, ont la même distance et le même dénivelé alors que l'une n'a pas de fichier FIT. */
+let retires=[];try{retires=JSON.parse(localStorage.getItem('cyclocoach_doublons'))||[]}catch(e){}
+function memeSortie(a,b){const dt=Math.abs(a.start-b.start),court=Math.min(a.time,b.time),dd=Math.abs(a.dist-b.dist);
+ if(court>0&&Math.min(a.start+a.time,b.start+b.time)-Math.max(a.start,b.start)>=court*.5&&dd<=Math.max(a.dist,b.dist)*.5)return true;
+ if(dt<26*3600&&a.dist>1000&&dd<=100&&Math.abs(a.time-b.time)<=30)return true;
+ const fa=gardes.has(cleFit(a.start)),fb=gardes.has(cleFit(b.start));if(fa===fb||jour(a)!==jour(b)||a.dist<=1000)return false;
+ const sans=fa?b:a;if(/\.fit$/i.test(sans.name||'')&&dt>3*3600)return false;
+ return dd<=Math.max(1000,a.dist*.03)&&Math.abs(a.gain-b.gain)<=Math.max(50,a.gain*.15)}
+const richesse=r=>(gardes.has(cleFit(r.start))?8:0)+(r.tr?.length?4:0)+(r.ct>0?2:0)+(r.ht>0?1:0);
+function dedoublonner(){const ordre=[...rides].sort((a,b)=>richesse(b)-richesse(a)||b.dist-a.dist),gard=[],ote=[];
+ for(const r of ordre){const autre=!r.gardee&&gard.find(x=>memeSortie(x,r));autre?ote.push(r):gard.push(r)}
+ if(!ote.length)return 0;retires=[...retires,...ote].slice(-60);
+ try{localStorage.setItem('cyclocoach_doublons',JSON.stringify(retires))}catch(e){return 0}/* sans copie, on ne retire rien */
+ rides=gard.sort((a,b)=>a.start-b.start);store();coach();render();view(document.body.dataset.v||'s');return ote.length}
+const annoncer=n=>{if(n)$('msg').insertAdjacentHTML('afterbegin',`<b>${n} doublon${n>1?'s':''} retiré${n>1?'s':''}</b> (détail dans Réglages).<br>`)};
+const coach64=coach;coach=()=>{coach64();if(!retires.length)return;
+ $('coach').insertAdjacentHTML('beforeend',`<div class="vr card2" id="doublons"><h2>Doublons retirés</h2><details><summary>Voir (${retires.length})</summary>${retires.slice().reverse().map(r=>`<p class="m">${date(r)} : ${fr(r.dist/1000,1)} km, ${fr(r.gain)} m<br><small>${esc(r.name||'')}</small><br><button data-remettre="${r.start}">Ce n’est pas un doublon : la remettre</button></p>`).join('')}</details></div>`)};
+$('coach').addEventListener('click',e=>{const k=e.target.dataset?.remettre;if(!k)return;const i=retires.findIndex(r=>String(r.start)===k);if(i<0)return;
+ const[r]=retires.splice(i,1);r.gardee=1;const j=rides.findIndex(x=>Math.abs(x.start-r.start)<60);if(j<0)rides.push(r);rides.sort((a,b)=>a.start-b.start);store();
+ try{localStorage.setItem('cyclocoach_doublons',JSON.stringify(retires))}catch(x){}coach();render();view('r')});
+$('rest').addEventListener('change',()=>setTimeout(()=>annoncer(dedoublonner()),1500));
 </script>
 </body></html>

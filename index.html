@@ -281,7 +281,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 58</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 59</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1263,4 +1263,91 @@ body:not([data-v=s]) header{background:#0f3a2ccc}
 .card2,#coach>details,#coach>p.card,#bilan details,#goal,#out .an,#coach .an{background:#0f211fe8}
 button,.btn{background:#0f211fd9}
 </style>
+<style>
+.jauge{height:14px;border-radius:9px;background:var(--l);overflow:hidden}.jauge i{display:block;height:100%;background:var(--a)}
+#carte{position:fixed;inset:0;z-index:2000;background:#00111a;display:flex;flex-direction:column}#carte>div{flex:1}#carte p{margin:8px 12px}
+#chiffres>summary,#mon-poids>summary{font-weight:700;padding:12px 0}
+</style>
+<script>
+/* v59 : carte des conquêtes, défi du mois, Progression allégée. Aucune fonction de guidage n'est modifiée. */
+function tracer(rec){const t=[];let d0=-1e9;
+ for(const r of rec){if(r[0]===undefined||r[1]===undefined||r[5]===undefined||Math.abs(r[0]|0)>=2147483647)continue;
+  const d=r[5]/100;if(d-d0<200)continue;d0=d;t.push(Math.round((r[0]|0)*180/2147483648*1e4),Math.round((r[1]|0)*180/2147483648*1e4))}
+ return t}
+const analyse59=analyse;analyse=(fit,name)=>{const r=analyse59(fit,name);if(!r.indoor)try{r.tr=tracer(fit.rec)}catch(x){}return r};
+
+/* communes : contours officiels (geo.api.gouv.fr), gardés dans le téléphone */
+let CONQ={n:{},vus:{}};try{CONQ=JSON.parse(localStorage.getItem('cyclocoach_communes'))||CONQ}catch(e){}
+const GEO={},GEOAPI='https://geo.api.gouv.fr/';let conqEtat='',conqEnCours=false;
+const lire=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
+async function departement(code){if(GEO[code])return GEO[code];let l=null;try{l=await dbDo('readonly',s=>s.get('geo:'+code))}catch(e){}
+ if(!l){let j;try{j=await lire(`${GEOAPI}departements/${code}/communes?format=geojson&geometry=contour&fields=nom,code`)}catch(e){j=null}
+  if(!j?.features?.[0]?.geometry)j=await lire(`${GEOAPI}communes?codeDepartement=${code}&format=geojson&geometry=contour&fields=nom,code`);
+  if(!j?.features?.[0]?.geometry)throw 0;
+  l=j.features.map(f=>{const g=f.geometry,p=g.type==='Polygon'?[g.coordinates]:g.coordinates,a=p.flatMap(x=>x[0]);
+   return{code:f.properties.code,nom:f.properties.nom,p,bb:[Math.min(...a.map(q=>q[0])),Math.min(...a.map(q=>q[1])),Math.max(...a.map(q=>q[0])),Math.max(...a.map(q=>q[1]))]}});
+  try{await dbDo('readwrite',s=>s.put(l,'geo:'+code))}catch(e){}}
+ return GEO[code]=l}
+const dedans=(x,y,a)=>{let d=false;for(let i=0,j=a.length-1;i<a.length;j=i++){const[xi,yi]=a[i],[xj,yj]=a[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)d=!d}return d};
+function commune(lat,lon){for(const l of Object.values(GEO))for(const c of l){if(lon<c.bb[0]||lon>c.bb[2]||lat<c.bb[1]||lat>c.bb[3])continue;
+ if(c.p.some(p=>dedans(lon,lat,p[0])&&!p.slice(1).some(h=>dedans(lon,lat,h))))return c}return null}
+const aCalculer=()=>rides.filter(r=>r.tr?.length&&!CONQ.vus[r.start]);
+async function conquerir(){if(conqEnCours||!aCalculer().length)return;conqEnCours=true;conqEtat='Recherche des communes…';render();
+ try{for(const c of new Set(Object.keys(CONQ.n).map(c=>c.slice(0,2))))await departement(c);
+  const essais=new Set();
+  for(const r of aCalculer()){let der=null;
+   for(let i=0;i<r.tr.length;i+=2){const lat=r.tr[i]/1e4,lon=r.tr[i+1]/1e4;
+    let c=der&&lon>=der.bb[0]&&lon<=der.bb[2]&&lat>=der.bb[1]&&lat<=der.bb[3]&&der.p.some(p=>dedans(lon,lat,p[0]))?der:commune(lat,lon);
+    if(!c){const k=Math.round(lat*10)+','+Math.round(lon*10);
+     if(!essais.has(k)&&essais.size<40){essais.add(k);const j=await lire(`${GEOAPI}communes?lat=${lat}&lon=${lon}&fields=codeDepartement`);
+      if(j[0]?.codeDepartement){await departement(j[0].codeDepartement);c=commune(lat,lon)}}}
+    if(c){der=c;const v=CONQ.n[c.code];if(!v||r.start<v[1])CONQ.n[c.code]=[c.nom,r.start]}}
+   CONQ.vus[r.start]=1;await new Promise(ok=>setTimeout(ok))}
+  conqEtat=''}catch(e){conqEtat='Communes indisponibles pour le moment : réessaie avec du réseau.'}
+ try{localStorage.setItem('cyclocoach_communes',JSON.stringify(CONQ))}catch(e){}
+ conqEnCours=false;render()}
+function blocConquetes(){
+ const l=sorties52().filter(r=>!r.indoor),sans=l.filter(r=>!r.tr).length,n=Object.values(CONQ.n),neuf=n.filter(c=>c[1]>Date.now()/1000-30*86400).sort((a,b)=>b[1]-a[1]);
+ return`<div class="an" id="conquetes"><h2>Tes conquêtes</h2>${n.length?`<p class="big">${n.length} commune${n.length>1?'s':''}</p><p>${neuf.length?`<b>${neuf.length} nouvelle${neuf.length>1?'s':''}</b> sur 30 jours : ${neuf.slice(0,5).map(c=>esc(c[0])).join(', ')}${neuf.length>5?'…':''}`:'Aucune nouvelle commune sur 30 jours.'}</p>`:'<p class="m">Tes routes et tes communes, coloriées sortie après sortie.</p>'}
+ ${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour les placer sur la carte : Réglages, « Importer des FIT ».</p>`:''}${conqEtat?`<p role="status">${conqEtat}</p>`:''}${l.some(r=>r.tr?.length)?'<button id="voir-carte" class="p">🗺️ Voir ma carte</button>':''}</div>`}
+async function ouvrirCarte(){await conquerir();if($('carte'))return;
+ const d=document.createElement('div');d.id='carte';d.innerHTML='<p><button id="fermer-carte">Fermer la carte</button></p><div></div>';document.body.append(d);
+ d.firstChild.onclick=()=>d.remove();const z=d.lastChild;
+ try{await leaflet();const m=L.map(z,{preferCanvas:true}).setView([49.146,.226],10);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap · contours geo.api.gouv.fr'}).addTo(m);
+  for(const c of new Set(Object.keys(CONQ.n).map(c=>c.slice(0,2))))try{await departement(c)}catch(e){}
+  for(const l of Object.values(GEO))for(const c of l)if(CONQ.n[c.code])L.polygon(c.p.map(p=>p.map(a=>a.map(q=>[q[1],q[0]]))),{color:'#0f9d6a',weight:1,fillOpacity:.25}).bindTooltip(c.nom).addTo(m);
+  const tout=[];for(const r of rides)if(r.tr?.length){const p=[];for(let i=0;i<r.tr.length;i+=2)p.push([r.tr[i]/1e4,r.tr[i+1]/1e4]);tout.push(...p);L.polyline(p,{color:'#d9480f',weight:3}).addTo(m)}
+  if(tout.length)m.fitBounds(L.latLngBounds(tout))}catch(e){z.textContent='Carte indisponible sans connexion.';z.style.padding='20px'}}
+$('out').addEventListener('click',e=>{if(e.target.id==='voir-carte')ouvrirCarte()});
+$('fit').addEventListener('change',()=>{const attendre=()=>/Analyse de/.test($('msg').textContent)?setTimeout(attendre,500):navigator.onLine!==false&&conquerir();setTimeout(attendre,500)});
+
+/* défi du mois : calé sur les 3 mois précédents, jamais au-dessus */
+const DEFIS=[['dplus','Grimpeur','m de D+',100,500],['km','Rouleur','km',10,100],['cotes','Collectionneur de côtes','côtes différentes',1,3]];
+function cotesDifferentes(l){const vues=[];for(const r of l)for(const m of r.cl||[]){const a=[m.a[0]*RAD,(m.a[1]>180?m.a[1]-360:m.a[1])*RAD];if(!vues.some(v=>metres(v,a)<150))vues.push(a)}return vues.length}
+function defi(date_){const an=date_.getFullYear(),mo=date_.getMonth(),dehors=sorties52().filter(r=>!r.indoor);
+ const du=k=>{const a=new Date(an,mo-k,1)/1000,b=new Date(an,mo-k+1,1)/1000;return dehors.filter(r=>r.start>=a&&r.start<b)};
+ const mesure=(t,l)=>t==='dplus'?sum(l,r=>r.gain):t==='km'?sum(l,r=>r.dist)/1000:cotesDifferentes(l);
+ let[t,nom,u,pas,mini]=DEFIS[(an*12+mo)%3];
+ if(t==='cotes'&&![1,2,3].every(k=>du(k).every(r=>r.cl)))[t,nom,u,pas,mini]=DEFIS[0];
+ const h=[1,2,3].map(k=>mesure(t,du(k))).sort((a,b)=>a-b);if(!h[2])return null;
+ const hiver=[11,0,1].includes(mo)?.85:1;let but=Math.max(mini,Math.floor(h[1]*hiver/pas)*pas);if(t==='cotes')but=Math.min(10,but);
+ return{t,nom,u,but,fait:Math.round(mesure(t,du(0)))}}
+function blocDefi(){const n=new Date(),d=defi(n);if(!d)return'';
+ const fin=new Date(n.getFullYear(),n.getMonth()+1,1),reste=Math.ceil((fin-n)/DAY),mois=x=>x.toLocaleDateString('fr-FR',{month:'long'}),s=reste<=3?defi(fin):null,ok=d.fait>=d.but;
+ return`<div class="vs card2 an" id="defi"><h2>Défi de ${mois(n)} : ${d.nom}</h2><p><b>${fr(d.fait)} / ${fr(d.but)} ${d.u}</b></p><div class="jauge"><i style="width:${Math.min(100,d.fait/d.but*100)}%"></i></div>
+ <p>${ok?'🏆 <b>Défi réussi !</b>':`Encore ${fr(d.but-d.fait)} ${d.u}, ${reste} jour${reste>1?'s':''} restant${reste>1?'s':''}.`}</p>${s?`<p>Dès le 1er ${mois(fin)} : <b>${s.nom}</b>, ${fr(s.but)} ${s.u}.</p>`:''}<p class="m">Un jeu, pas une obligation : le repos et ta limite cardio passent avant.</p></div>`}
+const coach59=coach;coach=()=>{coach59();const c=$('coach');c.insertAdjacentHTML('beforeend',blocDefi());
+ const poids=[...c.querySelectorAll(':scope>.vg')];if(poids.length){const d=document.createElement('details');d.className='vg';d.id='mon-poids';d.innerHTML='<summary>Mon poids</summary>';poids[0].before(d);d.append(...poids)}};
+
+/* Progression : l'essentiel à l'écran, le reste sous « Voir les chiffres » */
+let chiffresOuverts=false;
+const render59=render;render=()=>{const o=$('out'),per=$('per');if(o.contains(per))o.before(per);render59();if(!rides.length)return;
+ const garde=t=>[...o.children].find(e=>e.querySelector(':scope>h2')?.textContent===t);
+ const q=garde('Demande à ton coach'),m=garde('Tes mêmes montées'),r=garde('Tes records');
+ const d=document.createElement('details');d.id='chiffres';d.open=chiffresOuverts;d.innerHTML='<summary>Voir les chiffres</summary>';d.addEventListener('toggle',()=>chiffresOuverts=d.open);
+ d.append(per,...[...o.children].filter(e=>e!==q&&e!==m&&e!==r));
+ o.append(...[q].filter(Boolean));o.insertAdjacentHTML('beforeend',blocConquetes());o.append(...[m,r].filter(Boolean),d)};
+coach();render();view(document.body.dataset.v||'s');
+</script>
 </body></html>

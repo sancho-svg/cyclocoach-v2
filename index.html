@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8">
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CycloCoach</title>
 <link rel="manifest" href="manifest.json">
@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 86</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 87</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -399,7 +399,7 @@ $('coach').addEventListener('click',e=>{const b=e.target;
  else if(b.id==='rok'){(plan.ressenti??={})[b.dataset.d]={e:+$('r-e').value+1,d:+$('r-d').value};savePlan();coach()}});
 coach();
 const RAD=Math.PI/180;
-function chargerLeaflet(){return window.L?Promise.resolve():new Promise((ok,ko)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.append(c);const s=document.createElement('script');c.crossOrigin=s.crossOrigin='anonymous';s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=ok;s.onerror=ko;document.head.append(s)})}
+function chargerLeaflet(){return window.L?Promise.resolve():new Promise((ok,ko)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='vendor/leaflet.css';document.head.append(c);const s=document.createElement('script');c.crossOrigin=s.crossOrigin='anonymous';s.src='vendor/leaflet.js';s.onload=ok;s.onerror=ko;document.head.append(s)})}
 const cap=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]),b[0]-a[0])/RAD;
 function turns(r){const o=[];let last=-99;for(let i=1;i<r.length-1;i++){let a=i,b=i;while(a>0&&r[i][3]-r[a][3]<35)a--;while(b<r.length-1&&r[b][3]-r[i][3]<35)b++;const d=((cap(r[i],r[b])-cap(r[a],r[i])+540)%360)-180;let c=i,e=i;while(c>0&&r[i][3]-r[c][3]<15)c--;while(e<r.length-1&&r[e][3]-r[i][3]<15)e++;const net=Math.abs(((cap(r[i],r[e])-cap(r[c],r[i])+540)%360)-180);if(Math.abs(d)>60&&net>35&&r[i][3]-last>60){o.push({i,d});last=r[i][3]}}return o}
 const sensorUI=()=>{if(!R)return;const n=Date.now();for(const[id,ic,at]of[['bcad','🔄 Cadence',sensors.cadAt],['bhr','❤️ Cardio',sensors.hrAt]]){const b=$(id),on=n-at<6000;b.textContent=ic;b.classList.toggle('on',on);b.setAttribute('aria-label',ic+(on?' connecté':' non connecté'))}};
@@ -709,7 +709,7 @@ openRide=async f=>{const p=open5(f);if(R)$('end').insertAdjacentHTML('afterend',
 $('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!R)return;
  if(b.id==='go')$('fin').hidden=false;
  else if(b.id==='fin'){if(b.dataset.ok){stopRide();view('s')}else{b.dataset.ok=1;b.textContent='Toucher encore : sortie non enregistrée'}}});
-const LIBS=['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js','https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
+const LIBS=['vendor/leaflet.js','vendor/leaflet.css'];
 const HL={};
 const dbDo=async(mode,fn)=>{const db=await vdb();return new Promise((ok,ko)=>{const tx=db.transaction('f',mode),q=fn(tx.objectStore('f'));tx.oncomplete=()=>ok(q.result);tx.onerror=tx.onabort=ko})};
 async function prepare(k){const r=ROUTES[k];if(!r?.pts)return;

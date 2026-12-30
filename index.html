@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 83</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 84</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1958,8 +1958,8 @@ const grille0=grille;
 grille=type=>ajuster(grille0(type));
 const open83=openRide;
 openRide=async f=>{const p=open83(f),moi=R;await p;if(R&&R===moi&&R.route?.cad&&!plan.fige)R.route.cad=ajuster(R.route.cad)};
-function carteCad(){const c=$('coach');if(plan.fige)return;const{prop,essai}=etudeCad(),p=prop[0],e=essai[0];if(!p&&!e)return;
- const h=p?`<h2>Ta cadence en côte</h2><p>Sur <b>${p.nom}</b> (${p.n} passages), tu gagnes <b>${fr(p.gain*100)} %</b> à cardio égal autour de <b>${p.vise} tr/min</b>.</p><p>Pour les pentes de ${CL[p.k+1]} : ${ecrit(p.ici)} → <b>${ecrit(p.neuf)} tr/min</b>.</p><p class="m">Le vent et la forme du jour jouent : c’est une tendance.</p><button class="p" data-cad="oui" data-cle="${p.k}:${p.neuf}">Accepter</button> <button data-cad="non" data-cle="${p.cle}">Refuser</button>`
+function carteCad(){const c=$('coach');if(plan.fige)return;const dit=plan.cadCote?.dit?.d===iso(new Date())?plan.cadCote.dit:null,{prop,essai}=etudeCad(),p=prop[0],e=essai[0];if(!p&&!e&&!dit)return;
+ const h=dit?`${dit.h}<button disabled style="background:#56636a;border-color:#56636a;color:#dfe6e9">${dit.oui?'✓ Accepté':'✓ Refusé'}</button><p class="m">${dit.oui?'Bien pris en compte : la nouvelle plage sera utilisée dans tes sorties.':'Bien pris en compte : ta plage ne change pas.'}</p>`:p?`<h2>Ta cadence en côte</h2><p>Sur <b>${p.nom}</b> (${p.n} passages), tu gagnes <b>${fr(p.gain*100)} %</b> à cardio égal autour de <b>${p.vise} tr/min</b>.</p><p>Pour les pentes de ${CL[p.k+1]} : ${ecrit(p.ici)} → <b>${ecrit(p.neuf)} tr/min</b>.</p><p class="m">Le vent et la forme du jour jouent : c’est une tendance.</p><button class="p" data-cad="oui" data-cle="${p.k}:${p.neuf}">Accepter</button> <button data-cad="non" data-cle="${p.cle}">Refuser</button>`
   :`<h2>Cadence à essayer</h2><p>Sur <b>${e.nom}</b>, tu as toujours tourné vers ${e.deja} tr/min. La prochaine fois, essaie <b>${e.cible} tr/min</b> sans forcer sur les genoux, pour comparer.</p>`;
  const plus=$('plus');const d=document.createElement('div');d.className='vs an';d.id='cadc';d.innerHTML=h;plus?plus.before(d):c.append(d)}
 
@@ -1979,6 +1979,7 @@ tick=function(){tick83();const k=(R?.bloc||R?.deroule)?.kind,p=k&&plageFC(k),el=
 const coach83=coach;
 coach=()=>{coach83();try{carteCad()}catch(e){console.error(e)}};
 $('coach').addEventListener('click',e=>{const a=e.target.dataset?.cad;if(!a)return;const cle=e.target.dataset.cle,[k,v]=cle.split(':').map(Number);
+ const tete=[...$('cadc').children].filter(x=>x.tagName!=='BUTTON').map(x=>x.outerHTML).join('');CAD().dit={d:iso(new Date()),oui:a==='oui',h:tete};
  if(a==='oui')CAD().v[k]=v;else CAD().non[cle]=1;savePlan();coach()});
 try{coach();render();view(document.body.dataset.v||'s')}catch(e){console.error(e)}
 </script>

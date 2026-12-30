@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 82</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 83</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -749,7 +749,7 @@ openRide=async f=>{const k=f?null:choisi;await open6(f);if(!R?.map||!k)return;
    $('r-alert').textContent='Carte hors connexion'}}catch(e){}};
 coach();
 const GRILLE={endu:[91,88,85,82,78,74,70],climb:[91,90,88,86,82,78,74]};
-const grille=type=>{let max=99;return GRILLE[type==='climb'?'climb':'endu'].map((c,i)=>{max=Math.min(max,c+(Number(plan.delta?.[i])||0));return`${max-3}-${max+2}`})};
+let grille=type=>{let max=99;return GRILLE[type==='climb'?'climb':'endu'].map((c,i)=>{max=Math.min(max,c+(Number(plan.delta?.[i])||0));return`${max-3}-${max+2}`})};
 const sessions1=sessions;
 sessions=()=>{const l=sessions1();if(l&&!plan.fige)for(const s of l)if(s.cad)s.cad=grille(s.type);return l};
 const open7=openRide;
@@ -1929,5 +1929,57 @@ const finish82=finish;
 finish=function(){if(!R?.t0)return finish82();if(R.bloc?.phase==='effort')try{clore(false)}catch(e){}
  const a={km:R.dist/1000,min:(Date.now()-R.t0)/6e4,jour:iso(new Date(R.t0))};finish82();if(a.min>=2)try{arrivee(a)}catch(e){console.error(e)}};
 try{coach();view(document.body.dataset.v||'s')}catch(e){console.error(e)}
+</script>
+<script>
+/* v83 : rendement cardiaque sur les mêmes côtes, cadence proposée par le coach, repère au cardio pour les efforts longs */
+const rdt=x=>x.h>0?vam(x)/x.h:0,moyR=l=>sum(l,rdt)/l.length;
+blocMontees=function(){const sans=sorties52().filter(r=>!r.indoor&&!r.cl&&!(typeof manuelle==='function'&&manuelle(r))).length,G=groupes();
+ return`<div class="an"><h2>Tes mêmes montées</h2><p class="m"><b>VAM/FC</b> : ce que chaque battement te rapporte. Plus il est haut, mieux c’est. 🏆 : ton meilleur passage.</p>${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour repérer les montées : Réglages, « Importer des FIT ».</p>`:''}${G.slice(0,6).map(g=>{const av=g.e.filter(rdt),best=av.length?av.reduce((a,b)=>rdt(b)>rdt(a)?b:a):null,l=g.e.slice(-5);if(best&&!l.includes(best))l.unshift(best);
+  const ev=av.length>1?Math.round((rdt(av.at(-1))/rdt(av[0])-1)*100):null;
+  return`<details><summary><b>${fr(g.ref.l/1000,1)} km à ${fr(g.ref.g/g.ref.l*100)} %</b> · ${g.e.length} passages${ev===null?'':` · VAM/FC ${ev>0?'+':''}${ev} %`}</summary>${`<div class="cote">${table(['Date','Cad.','VAM','FC','VAM/FC'],l.map(x=>[(x===best?'🏆':'')+jj(x.start).slice(0,5),x.c||'–',fr(vam(x)),x.h||'–',rdt(x)?fr(rdt(x),2):'–']))}</div>`}<p><a href="https://www.openstreetmap.org/?mlat=${g.ref.a[0]}&mlon=${g.ref.a[1]}#map=15/${g.ref.a[0]}/${g.ref.a[1]}" target="_blank" rel="noopener">Voir le pied de la montée</a></p>${certitude(g.e.length,'passage')}</details>`}).join('')||(sans?'':'<p class="m">Aucune montée parcourue deux fois pour le moment.</p>')}</div>`};
+
+document.head.insertAdjacentHTML('beforeend','<style>.cote table{font-size:.85rem}.cote td,.cote th{padding-left:4px;padding-right:4px;white-space:nowrap}</style>');
+/* --- cadence : 3 passages à des dates différentes, 2 plages de cadence, au moins 3 % de mieux à cardio égal --- */
+const CAD=()=>plan.cadCote??={v:{},non:{}};
+const centre=p=>+String(p).split('-')[0]+3;
+const ecrit=c=>`${c-3}-${c+2}`;
+function ajuster(arr){if(!arr||plan.fige)return arr;const c=arr.map(centre);for(const[i,v]of Object.entries(plan.cadCote?.v||{})){const k=+i;if(k>=c.length)continue;c[k]=v;for(let j=0;j<k;j++)c[j]=Math.max(c[j],v);for(let j=k+1;j<c.length;j++)c[j]=Math.min(c[j],v)}return c.map(ecrit)}
+function etudeCad(){const prop=[],essai=[],base=ajuster(grille0('climb'));
+ for(const g of groupes()){const k=cls(g.ref.g/g.ref.l*100)-1;if(k<1||k>6)continue;
+  const l=g.e.filter(x=>x.c>=55&&x.c<=100&&rdt(x)&&x.t>=120);if(new Set(l.map(x=>jj(x.start))).size<3)continue;
+  const B={};for(const x of l)(B[Math.round(x.c/5)*5]??=[]).push(x);
+  const P=Object.entries(B).map(([b,v])=>({b:+b,v,r:moyR(v)})),ici=centre(base[k]),nom=`${fr(g.ref.l/1000,1)} km à ${fr(g.ref.g/g.ref.l*100)} %`;
+  if(P.length<2){const b=P[0].b;essai.push({k,nom,cible:b>=75?b-5:b+5,deja:b});continue}
+  P.sort((a,b)=>b.r-a.r);const top=P[0],autres=P.slice(1).flatMap(p=>p.v),gain=top.r/moyR(autres)-1;
+  const vise=Math.max(65,Math.min(92,Math.round(sum(top.v,x=>x.c)/top.v.length))),neuf=ici+Math.max(-3,Math.min(3,vise-ici)),cle=k+':'+vise;
+  if(gain>=.03&&Math.abs(neuf-ici)>=2&&!CAD().non[cle]&&!prop.some(p=>p.k===k))prop.push({k,nom,gain,vise,neuf,ici,cle,n:l.length})}
+ return{prop,essai}}
+const grille0=grille;
+grille=type=>ajuster(grille0(type));
+const open83=openRide;
+openRide=async f=>{const p=open83(f),moi=R;await p;if(R&&R===moi&&R.route?.cad&&!plan.fige)R.route.cad=ajuster(R.route.cad)};
+function carteCad(){const c=$('coach');if(plan.fige)return;const{prop,essai}=etudeCad(),p=prop[0],e=essai[0];if(!p&&!e)return;
+ const h=p?`<h2>Ta cadence en côte</h2><p>Sur <b>${p.nom}</b> (${p.n} passages), tu gagnes <b>${fr(p.gain*100)} %</b> à cardio égal autour de <b>${p.vise} tr/min</b>.</p><p>Pour les pentes de ${CL[p.k+1]} : ${ecrit(p.ici)} → <b>${ecrit(p.neuf)} tr/min</b>.</p><p class="m">Le vent et la forme du jour jouent : c’est une tendance.</p><button class="p" data-cad="oui" data-cle="${p.k}:${p.neuf}">Accepter</button> <button data-cad="non" data-cle="${p.cle}">Refuser</button>`
+  :`<h2>Cadence à essayer</h2><p>Sur <b>${e.nom}</b>, tu as toujours tourné vers ${e.deja} tr/min. La prochaine fois, essaie <b>${e.cible} tr/min</b> sans forcer sur les genoux, pour comparer.</p>`;
+ const plus=$('plus');const d=document.createElement('div');d.className='vs an';d.id='cadc';d.innerHTML=h;plus?plus.before(d):c.append(d)}
+
+/* --- repère au cardio pour les efforts longs --- */
+const PLAGES={reference:[151,158],cotes:[151,162],tempo:[139,150],force:[139,150],cadence:[127,138]};
+const plageFC=k=>PLAGES[k]?.map(x=>Math.round(x*seuil()/158));
+const sessions83=sessions;
+sessions=()=>{const l=sessions83();if(!l)return l;for(const s of l){const p=s.blocs&&plageFC(s.blocs.kind);if(!p)continue;const M=MODELES[s.blocs.kind],t=`entre ${p[0]} et ${p[1]} bpm`;
+  for(const c of['steps','why','hr'])if(s[c])s[c]=s[c].replace(`à ${M.rpe}/10 de ressenti`,`${t} (environ ${M.rpe}/10)`);
+  s.hr=`${p[0]} à ${p[1]} bpm pendant l’effort, atteints en 2 à 3 minutes, sans accélérer brusquement`}return l};
+const synth83=synth;
+synth=t=>{const p=R?.bloc&&plageFC(R.bloc.kind);return synth83(p&&String(t).startsWith('Vise un ressenti')?`Vise entre ${p[0]} et ${p[1]} battements.`:t)};
+const tick83=tick;
+tick=function(){tick83();const k=(R?.bloc||R?.deroule)?.kind,p=k&&plageFC(k),el=document.querySelector('#r-seance .seg');if(p&&el)el.textContent=el.textContent.replace(`${MODELES[k].rpe}/10`,`${p[0]}-${p[1]} BPM`);
+ if(p&&R.bloc?.phase==='effort'&&!MODELES[k].cad&&$('v-lab').textContent.startsWith('CADENCE · EFFORT'))$('v-lab').textContent=`CADENCE · CARDIO ${p[0]}-${p[1]}`};
+
+const coach83=coach;
+coach=()=>{coach83();try{carteCad()}catch(e){console.error(e)}};
+$('coach').addEventListener('click',e=>{const a=e.target.dataset?.cad;if(!a)return;const cle=e.target.dataset.cle,[k,v]=cle.split(':').map(Number);
+ if(a==='oui')CAD().v[k]=v;else CAD().non[cle]=1;savePlan();coach()});
+try{coach();render();view(document.body.dataset.v||'s')}catch(e){console.error(e)}
 </script>
 </body></html>

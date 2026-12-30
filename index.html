@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 77</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 78</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -399,7 +399,7 @@ $('coach').addEventListener('click',e=>{const b=e.target;
  else if(b.id==='rok'){(plan.ressenti??={})[b.dataset.d]={e:+$('r-e').value+1,d:+$('r-d').value};savePlan();coach()}});
 coach();
 const RAD=Math.PI/180;
-function leaflet(){return window.L?Promise.resolve():new Promise((ok,ko)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.append(c);const s=document.createElement('script');c.crossOrigin=s.crossOrigin='anonymous';s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=ok;s.onerror=ko;document.head.append(s)})}
+function chargerLeaflet(){return window.L?Promise.resolve():new Promise((ok,ko)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.append(c);const s=document.createElement('script');c.crossOrigin=s.crossOrigin='anonymous';s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=ok;s.onerror=ko;document.head.append(s)})}
 const cap=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]),b[0]-a[0])/RAD;
 function turns(r){const o=[];let last=-99;for(let i=1;i<r.length-1;i++){let a=i,b=i;while(a>0&&r[i][3]-r[a][3]<35)a--;while(b<r.length-1&&r[b][3]-r[i][3]<35)b++;const d=((cap(r[i],r[b])-cap(r[a],r[i])+540)%360)-180;let c=i,e=i;while(c>0&&r[i][3]-r[c][3]<15)c--;while(e<r.length-1&&r[e][3]-r[i][3]<15)e++;const net=Math.abs(((cap(r[i],r[e])-cap(r[c],r[i])+540)%360)-180);if(Math.abs(d)>60&&net>35&&r[i][3]-last>60){o.push({i,d});last=r[i][3]}}return o}
 const sensorUI=()=>{if(!R)return;const n=Date.now();for(const[id,ic,at]of[['bcad','🔄 Cadence',sensors.cadAt],['bhr','❤️ Cardio',sensors.hrAt]]){const b=$(id),on=n-at<6000;b.textContent=ic;b.classList.toggle('on',on);b.setAttribute('aria-label',ic+(on?' connecté':' non connecté'))}};
@@ -424,9 +424,19 @@ openRide=async function(free){
  $('ride').innerHTML=`<div id="r-top"><button id="bcad"></button><button id="bhr"></button></div><div id="map"></div><div id="panel"><div id="r-turn"></div><div id="r-target">–</div><div id="r-order">Prêt</div><div id="r-cad"></div><div id="r-info"></div><p id="r-alert" role="alert"></p>
  <div><button id="go" class="p">▶ Démarrer</button> <button id="end" hidden class="p">⏹ Terminer et enregistrer</button> <button id="quit">Quitter</button></div><p><select id="voix"><option value="">Voix automatique</option>${frVoices().map(v=>`<option${v.name===VOIX?' selected':''}>${esc(v.name)}</option>`).join('')}</select> <button id="voice">Son : oui</button></p></div>`;
  $('ride').hidden=false;sensorUI();R.ui=setInterval(sensorUI,2000);reconnect();
- try{await leaflet();R.map=L.map('map',{zoomControl:false}).setView([49.146,.226],13);R.map.attributionControl.setPosition('topright');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(R.map);
-  if(saved){const l=L.polyline(saved.pts.map(p=>[p[0]/RAD,p[1]/RAD]),{color:'#d9480f',weight:6}).addTo(R.map);R.map.fitBounds(l.getBounds())}
-  R.me=L.circleMarker([49.146,.226],{radius:9,color:'#fff',fillColor:'#1c7ed6',fillOpacity:1,weight:3}).addTo(R.map)}catch(e){if($('map'))Object.assign($('map'),{textContent:'Carte indisponible sans connexion.'}).style.padding='80px 12px 0'}};
+ await carteSortie(saved)};
+/* la carte de sortie : une seule carte par écran, deux essais, et la cause affichée en cas d’échec */
+async function carteSortie(saved){const moi=R;let cause='';
+ for(let essai=0;essai<2;essai++){
+  try{await chargerLeaflet();let el=$('map');if(R!==moi||!el||(R.map&&R.map.getContainer()===el))return;
+   /* l’emplacement a déjà servi (carte ou message) : on en prend un neuf */
+   if(el._leaflet_id||el.textContent){const neuf=el.cloneNode(false);neuf.style.padding='';neuf.className='';el.replaceWith(neuf);el=neuf}
+   const map=L.map(el,{zoomControl:false}).setView([49.146,.226],13);R.map=map;map.attributionControl.setPosition('topright');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+   try{if(saved){const l=L.polyline(saved.pts.map(p=>[p[0]/RAD,p[1]/RAD]),{color:'#d9480f',weight:6}).addTo(map);map.fitBounds(l.getBounds())}}catch(e){console.error(e);$('r-alert').textContent='Tracé illisible : recharge le parcours.'}
+   R.me=L.circleMarker([49.146,.226],{radius:9,color:'#fff',fillColor:'#1c7ed6',fillOpacity:1,weight:3}).addTo(map);return}
+  catch(e){console.error(e);cause=String(e?.message||e?.type||e||'inconnue').slice(0,90);if(R!==moi)return;R.map=null}}
+ const el=$('map');if(!el||R!==moi)return;el.style.padding='80px 12px 0';el.innerHTML=`Carte non affichée.<br><small>Cause : ${esc(cause)}</small><br><button type="button" id="r-recarte">Réessayer</button>`;
+ el.querySelector('#r-recarte').onclick=async()=>{await carteSortie(saved);if(R?.map){R.follow=true;layout();if(R.route.pts.length>1)try{flechesCarte(R.map,R.route.pts)}catch(e){}}}}
 function position(p){if(!R)return;const c=p.coords,pos=[c.latitude*RAD,c.longitude*RAD],alt=c.altitude??0,l=R.track.at(-1);
  if(c.accuracy>40)return;const d=l?metres(l,pos):0;if(l&&d<5)return;R.dist+=d;R.track.push([...pos,alt,R.dist,p.timestamp]);
  if(R.route.pts.length){const x=locate(R.route.pts,pos,R.last);R.last=x[0];R.off=x[1]>60}
@@ -748,8 +758,14 @@ coach();render();
 async function libs(){let l=null;try{l=await dbDo('readonly',s=>s.get('lib'))}catch(e){}
  if(l)return l;const[js,css]=await Promise.all(LIBS.map(async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.text()}));
  l={js,css};try{await dbDo('readwrite',s=>s.put(l,'lib'))}catch(e){}return l}
-leaflet=async()=>{if(window.L)return;const l=await libs(),c=document.createElement('style');c.textContent=l.css;document.head.append(c);
- const s=document.createElement('script');s.textContent=l.js;document.head.append(s);if(!window.L)throw 0};
+let chargementCarte=null;
+chargerLeaflet=()=>chargementCarte||=(async()=>{const prete_=()=>!!(window.L&&L.map&&L.tileLayer);if(prete_())return;
+ try{const l=await libs(),c=document.createElement('style');c.textContent=l.css;document.head.append(c);const s=document.createElement('script');s.textContent=l.js;document.head.append(s)}catch(e){console.error(e)}
+ if(prete_())return;
+ /* copie gardée inutilisable : on l’efface et on recharge la bibliothèque directement */
+ try{await dbDo('readwrite',x=>x.delete('lib'))}catch(e){}
+ await new Promise((ok,ko)=>{const c=document.createElement('link');c.rel='stylesheet';c.href=LIBS[1];document.head.append(c);const s=document.createElement('script');s.src=LIBS[0];s.onload=ok;s.onerror=()=>ko(Error('bibliothèque de carte non téléchargée'));document.head.append(s)});
+ if(!prete_())throw Error('bibliothèque de carte illisible')})().catch(e=>{chargementCarte=null;throw e});
 const prepare1=prepare;
 prepare=async k=>{await libs();await prepare1(k)};
 window.indexedDB&&window.fetch&&libs().catch(()=>{});
@@ -1316,7 +1332,7 @@ function blocConquetes(){
 async function ouvrirCarte(){await conquerir();if($('carte'))return;
  const d=document.createElement('div');d.id='carte';d.innerHTML='<p><button id="fermer-carte">Fermer la carte</button></p><div></div>';document.body.append(d);
  d.firstChild.onclick=()=>d.remove();const z=d.lastChild;
- try{await leaflet();const m=L.map(z,{preferCanvas:true}).setView([49.146,.226],10);
+ try{await chargerLeaflet();const m=L.map(z,{preferCanvas:true}).setView([49.146,.226],10);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap · contours geo.api.gouv.fr'}).addTo(m);
   for(const c of new Set(Object.keys(CONQ.n).map(c=>c.slice(0,2))))try{await departement(c)}catch(e){}
   for(const l of Object.values(GEO))for(const c of l)if(CONQ.n[c.code])L.polygon(c.p.map(p=>p.map(a=>a.map(q=>[q[1],q[0]]))),{color:'#0f9d6a',weight:1,fillOpacity:.25}).bindTooltip(c.nom).addTo(m);
@@ -1705,7 +1721,7 @@ async function villagesDe(pts){if(NOMS_PARCOURS.has(pts))return NOMS_PARCOURS.ge
  const out=[];for(const v of l)if(v&&!out.some(o=>o.nom===v.nom))out.push(v);if(out.length)NOMS_PARCOURS.set(pts,out);return out}
 async function monterCarte(a){const d=a.closest('details[data-k]'),r=d&&ROUTES[d.dataset.k];
  if(!r?.pts?.length||a.dataset.carte||navigator.onLine===false)return;a.dataset.carte=1;
- try{await leaflet()}catch(e){delete a.dataset.carte;return}
+ try{await chargerLeaflet()}catch(e){delete a.dataset.carte;return}
  if(!a.isConnected)return;
  const s=(sessions()||[]).find(x=>x.key===d.dataset.k),ll=r.pts.map(p=>[p[0]/RAD,p[1]/RAD]),boite=document.createElement('div');boite.className='minimap';
  a.querySelector('svg.forme')?.remove();a.prepend(boite);
@@ -1731,5 +1747,10 @@ const voirCartes=window.IntersectionObserver&&new IntersectionObserver(l=>{for(c
 const coach76=coach;coach=()=>{for(const m of CARTES)try{m.remove()}catch(e){}CARTES.clear();voirCartes?.disconnect();coach76();if(voirCartes)for(const a of $('coach').querySelectorAll('.apercu'))voirCartes.observe(a)};
 addEventListener('online',()=>coach());
 coach();
+</script>
+<script>
+/* v78 : deux ouvertures rapprochées de l’écran de sortie cassaient la carte : une seule est prise en compte */
+let ouverture=0;const open78=openRide;
+openRide=async f=>{if(R&&Date.now()-ouverture<3000)return;ouverture=Date.now();await open78(f)};
 </script>
 </body></html>

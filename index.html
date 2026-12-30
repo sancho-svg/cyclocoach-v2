@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 80</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 81</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1775,5 +1775,69 @@ parle=t=>{const id=t==='Pense à manger'?'manger':t.startsWith('Cardio trop haut
  if(id&&R&&VH?.[id]){play(id);if(id==='manger'){R.note=t;R.noteAt=Date.now()}return}parle80(t)};
 const synth80=synth;
 synth=t=>{const id=t==='Récupération.'?'recupere':t.startsWith('Cardio trop haut')?'cardio-haut':'';if(id&&R&&VH?.[id])return play(id);synth80(t)};
+</script>
+<script>
+/* v81 : la météo devient une décision (verdict, créneau, tenue, séance adaptée, vent sur le parcours) */
+const MK='cyclocoach_meteo',lireM=()=>{try{return JSON.parse(localStorage.getItem(MK))||{}}catch(e){return{}}};
+const departM=()=>+(localStorage.getItem('cyclocoach_depart')||10);
+async function chargerM(k){const at=gpxStart[k]||[49.146,.226],v=new Date(k+'T12:00:00');v.setDate(v.getDate()-1);
+ const j=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${at[0]}&longitude=${at[1]}&hourly=temperature_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code&timezone=auto&start_date=${iso(v)}&end_date=${k}`,{cache:'no-store'})).json();
+ if(!j.hourly?.time)throw 0;const all=lireM();for(const c in all)if(c<iso(new Date()))delete all[c];
+ all[k]={at:Date.now(),h:j.hourly};try{localStorage.setItem(MK,JSON.stringify(all))}catch(e){}return all[k]}
+function jugerM(m,k,dep,heures){const q=m.h,i=q.time.indexOf(`${k}T${String(dep).padStart(2,'0')}:00`);if(i<0||q.temperature_2m[i]==null)return null;
+ const n=Math.max(2,Math.ceil(heures)+1),tr=c=>q[c].slice(i,i+n).map(Number),t=Math.min(...tr('temperature_2m')),r=Math.min(...tr('apparent_temperature')),
+  g=Math.max(...tr('wind_gusts_10m')),p=Math.max(...tr('precipitation_probability')),mm=tr('precipitation').reduce((a,b)=>a+b,0),
+  avant=q.precipitation.slice(Math.max(0,i-12),i).reduce((a,b)=>a+Number(b),0),mouille=avant+mm>=.2,neige=tr('weather_code').some(c=>[56,57,66,67,71,73,75,77,85,86].includes(c));
+ const non=[],att=[];
+ if(neige)non.push('neige ou pluie verglaçante');
+ if(t<=0)non.push('gel');else if(t<=3&&mouille)non.push('route mouillée et proche du gel : verglas probable');else if(t<=4)att.push('froid, plaques glissantes possibles');
+ if(g>=70)non.push(`rafales à ${Math.round(g)} km/h`);else if(g>=45)att.push(`rafales à ${Math.round(g)} km/h`);
+ if(mm>=4)non.push('pluie soutenue');else if(p>=50||mm>=.5)att.push('pluie probable');
+ if(avant>=.2&&t>3)att.push('route peut-être encore mouillée');
+ if(r<=2&&t>4)att.push('ressenti très froid');
+ const fort=non.length>0||t<=2||r<=-5;
+ return{i,t,r,g,p,v:Number(q.wind_speed_10m[i]),dir:Number(q.wind_direction_10m[i]),mouille,non,att,niv:non.length?2:att.length?1:0,fort,
+  note:non.length*100+att.length*10+Math.max(0,8-r)+g/10+p/20}}
+const tenueM=(j)=>{const r=j.r,l=[];l.push(r<=0?'maillot thermique, veste d’hiver, collant long chaud':r<=7?'sous-couche chaude, veste coupe-vent, collant long':r<=14?'maillot manches longues et gilet':'tenue légère');
+ if(r<=7)l.push(r<=2?'gants d’hiver, couvre-chaussures, tour de cou et bonnet sous le casque':'gants longs, couvre-chaussures, tour de cou');
+ if(j.p>=40)l.push('veste de pluie');l.push('éclairage et vêtement visible');return l.join(' ; ')};
+function ventM(pts,dir){if(!pts?.length)return null;let face=0,dos=0,cote=0,tot=0,deb=null,best=null;
+ for(let i=0,j=1;j<pts.length;j++){const a=pts[i],b=pts[j],d=b[3]-a[3];if(d<200&&j<pts.length-1)continue;
+  const y=Math.sin(b[1]-a[1])*Math.cos(b[0]),x=Math.cos(a[0])*Math.sin(b[0])-Math.sin(a[0])*Math.cos(b[0])*Math.cos(b[1]-a[1]),c=Math.cos(Math.atan2(y,x)-dir*Math.PI/180);
+  tot+=d;if(c>.5){face+=d;deb??=a[3];if(!best||b[3]-deb>best[1]-best[0])best=[deb,b[3]]}else{deb=null;if(c<-.5)dos+=d;else cote+=d}i=j}
+ return tot?{face:Math.round(face/tot*100),dos:Math.round(dos/tot*100),cote:Math.round(cote/tot*100),best}:null}
+const hm=s=>Math.max(1,(+[].concat(s?.km||30)[0]||30)/20);
+function carteM(){const s=sessions()?.[0];if(!s||s.rest)return;let c=$('meteo81');
+ if(!c){c=document.createElement('section');c.id='meteo81';c.className='an vs';const h=$('coach').firstElementChild;h?h.after(c):$('coach').prepend(c)}
+ const k=s.key,dep=departM(),m=lireM()[k],j=m&&jugerM(m,k,dep,hm(s));
+ const tete=`<h2>Météo de ta sortie</h2><p>Départ <select id="m-dep" style="font:inherit">${[8,9,10,11,12,13,14,15,16].map(h=>`<option value="${h}"${h===dep?' selected':''}>${h} h</option>`).join('')}</select> <button id="m-maj">Actualiser</button></p>`;
+ if(!j){c.innerHTML=tete+`<p class="m" id="m-etat">${navigator.onLine===false?'Pas de connexion : la météo sera chargée dès que possible.':'Recherche de la prévision…'}</p>`;return}
+ const jours=[9,10,11,12,13,14,15].filter(h=>k>iso(new Date())||h>=new Date().getHours()).map(h=>[h,jugerM(m,k,h,hm(s))]).filter(x=>x[1]).sort((a,b)=>a[1].note-b[1].note)[0];
+ const w=ventM(ROUTES[k]?.pts,j.dir),coul=['#4ade80','#ff9f43','#ff6b6b'][j.niv],mot=['On roule','Prudence','Reporte la sortie'][j.niv];
+ c.innerHTML=tete+`<p style="font-size:1.5rem;font-weight:700;color:${coul};margin:.2rem 0">${mot}</p>
+ ${[...j.non,...j.att].length?`<p>${[...j.non,...j.att].join(' · ').replace(/^./,x=>x.toUpperCase())}.</p>`:''}
+ <p><b>${Math.round(j.t)} °C</b> (ressenti ${Math.round(j.r)} °C) · vent ${Math.round(j.v)} km/h, rafales ${Math.round(j.g)} · pluie ${Math.round(j.p)} %</p>
+ <p><b>Tenue :</b> ${tenueM(j)}.</p>
+ ${j.fort&&s.blocs?'<p><b>Séance adaptée :</b> pas d’effort intense. Roule en endurance ; le bloc ne se lancera pas tout seul.</p>':''}
+ ${jours&&jours[0]!==dep&&jours[1].note+5<j.note?`<p><b>Meilleur créneau :</b> départ vers ${jours[0]} h (${Math.round(jours[1].t)} °C, rafales ${Math.round(jours[1].g)} km/h).</p>`:''}
+ ${w?`<p><b>Vent sur ton parcours :</b> de face ${w.face} %, de côté ${w.cote} %, dans le dos ${w.dos} %.${w.best&&w.best[1]-w.best[0]>800?` Le plus long passage face au vent : du km ${fr(w.best[0]/1000,1)} au km ${fr(w.best[1]/1000,1)}.`:''}</p>`:''}
+ <p class="m">Prévision Open-Meteo du ${new Date(m.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}. Elle ne voit pas une plaque de verglas : la route que tu vois a raison.</p>`}
+let enCoursM='';
+async function majM(force){const s=sessions()?.[0];if(!s||s.rest||navigator.onLine===false||enCoursM===s.key)return;const m=lireM()[s.key];
+ if(!force&&m&&Date.now()-m.at<36e5)return;enCoursM=s.key;
+ try{await chargerM(s.key);carteM()}catch(e){const el=$('m-etat');if(el)el.textContent='Météo indisponible pour le moment : touche « Actualiser ».'}finally{enCoursM=''}}
+const coach81=coach;
+coach=()=>{coach81();try{carteM();const h=$('h-met');if(h&&$('meteo81'))h.hidden=true;majM()}catch(e){console.error(e)}};
+$('coach').addEventListener('change',e=>{if(e.target.id==='m-dep'){localStorage.setItem('cyclocoach_depart',e.target.value);carteM()}});
+$('coach').addEventListener('click',e=>{if(e.target.id==='m-maj')majM(true)});
+/* pendant la sortie : une annonce au départ, et pas d'effort lancé tout seul si les conditions l'interdisent */
+const open81=openRide;
+openRide=async f=>{const p=open81(f),moi=R;await p;if(!R||R!==moi)return;try{const k=iso(new Date()),m=lireM()[k],d=new Date(),j=m&&Date.now()-m.at<864e5&&jugerM(m,k,d.getHours(),1.5);if(!j)return;
+ R.meteo=j;if(j.fort&&R.seanceBloc){R.seanceBloc=null;R.autoFait=true}}catch(e){console.error(e)}};
+const tick81=tick;
+tick=function(){tick81();if(!R?.t0||!R.meteo||R.meteoDit||Date.now()-R.t0<12000)return;R.meteoDit=true;const j=R.meteo;if(!j.niv&&!j.fort&&j.r>7)return;
+ const t=`Météo : ${Math.round(j.t)} degrés, ressenti ${Math.round(j.r)}. ${j.g>=45?`Rafales à ${Math.round(j.g)} kilomètres heure. `:''}${j.mouille||j.t<=4?'Route peut-être glissante. ':''}${j.fort?'Pas d’effort intense aujourd’hui.':'Prudence dans les descentes.'}`;
+ R.note=$('r-alert').textContent=t;R.noteAt=Date.now();if(R.voice)synth(t)};
+try{coach()}catch(e){console.error(e)}
 </script>
 </body></html>

@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 85</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 86</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1987,5 +1987,39 @@ $('coach').addEventListener('click',e=>{const a=e.target.dataset?.cad;if(!a)retu
  const tete=[...$('cadc').children].filter(x=>x.tagName!=='BUTTON').map(x=>x.outerHTML).join('');CAD().dit={d:iso(new Date()),oui:a==='oui',h:tete};
  if(a==='oui')CAD().v[k]=v;else CAD().non[cle]=1;savePlan();coach()});
 try{coach();render();view(document.body.dataset.v||'s')}catch(e){console.error(e)}
+</script>
+<script>
+/* v86 : sauvegarde automatique dans le dépôt privé GitHub (clé saisie par l'utilisateur, jamais dans le code) */
+const GH='https://api.github.com/repos/sancho-svg/cyclocoach-sauvegardes/contents/cyclocoach-auto.json',JK='cyclocoach_gh';
+const cfg=()=>{try{return JSON.parse(localStorage.getItem(JK))||{}}catch(e){return{}}},noter86=x=>{try{localStorage.setItem(JK,JSON.stringify({...cfg(),...x}))}catch(e){}};
+const paquet=()=>JSON.stringify({app:KEY,rides,plan,routes:ROUTES,prefs:Object.fromEntries(['cyclocoach_boire','cyclocoach_voix','cyclocoach_cap'].map(k=>[k,localStorage.getItem(k)]).filter(x=>x[1]!==null))});
+const emp=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return s.length+':'+h};
+const gh=(accept,o={})=>fetch(GH,{cache:'no-store',...o,headers:{Authorization:'Bearer '+cfg().cle,Accept:'application/vnd.github.'+accept,...(o.headers||{})}});
+const b64=s=>new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.readAsDataURL(new Blob([s]))});
+let envoi=false;
+async function synchro(force){const c=cfg();if(!c.cle||envoi||(typeof R!=='undefined'&&R)||navigator.onLine===false)return;
+ const texte=paquet(),h=emp(texte);if(!force&&h===c.h)return;envoi=true;
+ try{let r=await gh('object+json'),sha;
+  if(r.status===401||r.status===403)throw'Clé refusée ou expirée : crée-en une nouvelle.';
+  if(r.ok){sha=(await r.json()).sha;
+   /* une sauvegarde plus riche que ce téléphone n'est jamais écrasée (téléphone neuf, données effacées) */
+   if(sha!==c.sha){const d=await(await gh('raw+json')).json();if((d.rides?.length||0)>rides.length){noter86({etat:`La sauvegarde GitHub contient ${d.rides.length} sorties, ce téléphone ${rides.length} : touche « Restaurer depuis GitHub ».`});return}}}
+  else if(r.status!==404)throw'GitHub ne répond pas : nouvel essai plus tard.';
+  r=await gh('object+json',{method:'PUT',body:JSON.stringify({message:'Sauvegarde du '+new Date().toLocaleString('fr-FR'),content:await b64(texte),...(sha?{sha}:{})})});
+  if(!r.ok)throw r.status===404||r.status===403?'La clé n’a pas le droit d’écrire dans le dépôt des sauvegardes.':'Envoi refusé : nouvel essai plus tard.';
+  noter86({h,sha:(await r.json()).content.sha,at:Date.now(),etat:''});try{localStorage.setItem('cyclocoach_save',Date.now())}catch(e){}}
+ catch(e){noter86({etat:typeof e==='string'?e:'Envoi impossible : nouvel essai plus tard.'})}finally{envoi=false;etat86()}}
+function etat86(){const e=$('gh-etat');if(!e)return;const c=cfg();e.textContent=!c.cle?'Non activée.':c.etat||(c.at?`✓ Sauvegardé le ${new Date(c.at).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}.`:'Activée, premier envoi en cours…');
+ $('gh-saisie').hidden=!!c.cle;$('gh-actif').hidden=!c.cle}
+function carteGH(){const rest=$('rest');if(!rest||$('ghc'))return;const hote=rest.closest('.an')||rest.closest('section')||rest.parentElement.parentElement;
+ hote.insertAdjacentHTML('afterend',`<div class="${hote.className||'an'}" id="ghc"><h2>Sauvegarde automatique GitHub</h2><p id="gh-etat"></p><div id="gh-saisie"><p><input id="gh-cle" type="password" autocomplete="off" placeholder="Colle ta clé GitHub ici" style="width:100%;font:inherit"></p><button class="p" id="gh-ok">Activer</button></div><div id="gh-actif"><button id="gh-envoi">Sauvegarder maintenant</button> <button id="gh-rest">Restaurer depuis GitHub</button> <button id="gh-off">Désactiver</button></div><p class="m">Envoi dans ton dépôt privé après chaque changement, hors sortie. La clé reste sur ce téléphone.</p></div>`);etat86()}
+document.addEventListener('click',async e=>{const id=e.target.id;
+ if(id==='gh-ok'){const v=$('gh-cle').value.trim();if(!v)return;noter86({cle:v,h:'',sha:'',etat:''});$('gh-cle').value='';etat86();synchro(true)}
+ else if(id==='gh-envoi'){noter86({etat:''});synchro(true)}
+ else if(id==='gh-off'){localStorage.removeItem(JK);etat86()}
+ else if(id==='gh-rest'){try{const r=await gh('raw+json');if(!r.ok)throw 0;const dt=new DataTransfer();dt.items.add(new File([await r.text()],'cyclocoach-auto.json',{type:'application/json'}));$('rest').files=dt.files;$('rest').dispatchEvent(new Event('change',{bubbles:true}));noter86({etat:'',h:''});setTimeout(etat86,500)}catch(x){noter86({etat:'Aucune sauvegarde lisible sur GitHub.'});etat86()}}});
+setInterval(()=>{carteGH();synchro()},30000);
+addEventListener('online',()=>synchro());document.addEventListener('visibilitychange',()=>{if(document.hidden)synchro()});
+setTimeout(()=>{carteGH();synchro()},1500);
 </script>
 </body></html>

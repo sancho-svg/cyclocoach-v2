@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 76</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 77</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1586,20 +1586,20 @@ function formeDe(g){const la=g.pts.map(q=>q[0]),lo=g.pts.map(q=>q[1]),c=Math.cos
 function carteParcours(s,o,i){const g=o.g,noms=[];try{for(const t of[.2,.4,.6,.8]){const q=g.pts[Math.floor(t*(g.pts.length-1))],c=commune(q[0]/RAD,q[1]/RAD);if(c&&!noms.includes(c.nom))noms.push(c.nom)}}catch(e){}
  const manque=o.ok?'':judge(s,g).split('À faire : ')[1]||'';
  return`<div class="parc">${formeDe(g)}<b>Parcours ${i+1} : ${fr(g.km,1)} km, ${fr(g.up)} m de D+</b><br>${o.ok?'✅ Correspond à la séance':'⚠️ Proche, mais hors consigne : '+manque}<br><span class="m">Roulé le ${date(o.r)}${noms.length?' · vers '+noms.map(esc).join(', '):''}${o.boucle?'':' · départ et arrivée différents'}</span>${trace(g)}<button type="button" class="p" data-choisir="${s.key}" data-i="${i}">Choisir ce parcours</button></div>`}
-function montrer(k){const d=$('coach').querySelector(`details[data-k="${k}"] .prop`),s=(sessions()||[]).find(x=>x.key===k),p=PROPOS[k];if(!d||!s||!p)return;
+function montrerParc(k){const d=$('coach').querySelector(`details[data-k="${k}"] .prop`),s=(sessions()||[]).find(x=>x.key===k),p=PROPOS[k];if(!d||!s||!p)return;
  const l=p.l.slice(p.page*3,p.page*3+3);
  d.innerHTML=l.length?l.map((o,i)=>carteParcours(s,o,p.page*3+i)).join('')+(p.l.length>3?`<button type="button" data-autres="${k}" style="width:100%">Voir 3 autres parcours</button>`:'')+(p.l.filter(o=>o.ok).length<3?'<p class="m">Peu de tes anciens parcours entrent dans cette consigne : tu peux aussi vérifier un GPX.</p>':'')
   :'<p>Aucune de tes sorties enregistrées n’approche cette consigne. Vérifie un GPX à la place.</p>'}
 $('coach').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
  if(t.dataset.proposer){const k=t.dataset.proposer,s=(sessions()||[]).find(x=>x.key===k);t.disabled=true;t.textContent='Le coach cherche dans tes sorties…';
   try{try{for(const c of new Set(Object.keys(CONQ.n).map(c=>c.slice(0,2)))){const l=await dbDo('readonly',x=>x.get('geo:'+c));if(l)GEO[c]=l}}catch(x){}
-   PROPOS[k]={l:await chercher(s),page:0};montrer(k);t.hidden=true}catch(x){console.error(x);t.disabled=false;t.textContent='Recherche impossible, réessayer'}}
- else if(t.dataset.autres){const k=t.dataset.autres,p=PROPOS[k];p.page=(p.page+1)%Math.ceil(p.l.length/3);montrer(k)}
+   PROPOS[k]={l:await chercher(s),page:0};montrerParc(k);t.hidden=true}catch(x){console.error(x);t.disabled=false;t.textContent='Recherche impossible, réessayer'}}
+ else if(t.dataset.autres){const k=t.dataset.autres,p=PROPOS[k];p.page=(p.page+1)%Math.ceil(p.l.length/3);montrerParc(k)}
  else if(t.dataset.choisir){const k=t.dataset.choisir,s=(sessions()||[]).find(x=>x.key===k),o=PROPOS[k]?.l[+t.dataset.i];if(!s||!o)return;
   saveRoute(s,o.g);gpxStart[k]=[o.g.pts[0][0]/RAD,o.g.pts[0][1]/RAD];gpxMsg[k]=judge(s,o.g);coach();
   const d=$('coach').querySelector(`details[data-k="${k}"]`);if(d){d.open=true;d.scrollIntoView({block:'start'})}$('msg').textContent='Parcours choisi : il est prêt pour le guidage.'}});
 const coach69=coach;coach=()=>{coach69();for(const s of sessions()||[]){const d=$('coach').querySelector(`details[data-k="${s.key}"]`),f=d?.querySelector('input[data-gpx]')?.closest('p');if(!f||!s.km)continue;
- f.insertAdjacentHTML('beforebegin',`<p><button type="button" data-proposer="${s.key}" style="width:100%">🧭 Proposer 3 parcours</button></p><div class="prop"></div>`);if(PROPOS[s.key]){d.querySelector('[data-proposer]').hidden=true;montrer(s.key)}}};
+ f.insertAdjacentHTML('beforebegin',`<p><button type="button" data-proposer="${s.key}" style="width:100%">🧭 Proposer 3 parcours</button></p><div class="prop"></div>`);if(PROPOS[s.key]){d.querySelector('[data-proposer]').hidden=true;montrerParc(s.key)}}};
 coach();view(document.body.dataset.v||'s');
 </script>
 <style>.relief{display:block;width:100%;height:auto;margin:6px 0}.efforts{margin:10px 0;line-height:1.5}.fleche{background:none;border:0;pointer-events:none}.parc .forme .sens,.apercu .sens{fill:#fff;stroke:#10241c;stroke-width:.7}.apercu{display:block;text-align:center;margin:8px 0}.apercu .forme{display:block;margin:0 auto;width:100%;max-width:280px;aspect-ratio:1}.apercu small{display:block}.apercu .forme polyline{fill:none;stroke:var(--a);stroke-width:2;stroke-linejoin:round}</style>
@@ -1637,7 +1637,7 @@ coach();
 /* v71 : le bloc automatique se place sur le bon tronçon du parcours. Côtes : la côte la plus adaptée, annoncée à l'avance. Efforts sur le plat : pas de longue descente pendant l'effort. */
 function profilPas(r){const out=[];let j=0;for(let d=0;d<=r.at(-1)[3];d+=50){while(j<r.length-2&&r[j+1][3]<d)j++;const a=r[j],b=r[j+1],t=Math.min(1,Math.max(0,(d-a[3])/((b[3]-a[3])||1)));out.push(a[2]+(b[2]-a[2])*t)}
  return out.map((x,i)=>{const w=out.slice(Math.max(0,i-2),i+3);return sum(w,v=>v)/w.length})}
-function montees(r){const h=profilPas(r),n=h.length,pente_=i=>{const a=Math.max(0,i-2),b=Math.min(n-1,i+2);return b>a?(h[b]-h[a])/((b-a)*50)*100:0},brut=[];
+function monteesParcours(r){const h=profilPas(r),n=h.length,pente_=i=>{const a=Math.max(0,i-2),b=Math.min(n-1,i+2);return b>a?(h[b]-h[a])/((b-a)*50)*100:0},brut=[];
  for(let i=0;i<n;i++){if(pente_(i)<2.5)continue;const c=brut.at(-1);
   /* un court replat ne coupe pas la côte */
   if(c&&(i-c[1])*50<=200&&Math.min(...h.slice(c[1],i+1))>h[c[1]]-5)c[1]=i;else brut.push([i,i])}
@@ -1658,7 +1658,7 @@ const gene71=gene;
 gene=cote=>{const base=gene71(cote),r=R.route.pts;
  if((base&&base!=='attends une côte')||r.length<2||R.last===null||R.off)return base;
  const b=R.bloc,d=r[R.last][3];
- if(R.profil?.r!==r)R.profil={r,h:profilPas(r),c:montees(r)};
+ if(R.profil?.r!==r)R.profil={r,h:profilPas(r),c:monteesParcours(r)};
  if(cote){const c=viser(R.profil.c,d,b.on,b.n-b.i+1);
   if(!c){if(!R.sansCote){R.sansCote=true;direCote('Aucune côte assez longue devant toi sur ce parcours : le bloc démarrera à la prochaine pente.')}return base}
   const reste=c.de-d;
@@ -1671,7 +1671,7 @@ gene=cote=>{const base=gene71(cote),r=R.route.pts;
  return base};
 /* kilomètres prévus pour chaque effort, affichés avant la sortie : mêmes règles que le déclenchement en route */
 function prevus(s,pts){const M=MODELES[s.blocs.kind],{n,on,off}=s.blocs,v=allure().plat,fin=pts.at(-1)[3],out=[];let d=15*60*v*.92;
- const h=profilPas(pts),liste=M.cote?montees(pts):[];
+ const h=profilPas(pts),liste=M.cote?monteesParcours(pts):[];
  for(let i=0;i<n;i++){
   if(M.cote){const c=viser(liste,d,on,n-i);if(!c)break;const m=Math.min(c.b-c.de,on*vitesseCote(c));out.push({a:c.de,b:c.de+m,t:`${nomCote(c)}${c.q<.9?' (côte plus courte que l’effort)':''}`});d=c.de+m+(off||0)*v*.8}
   else{const m=on*v;let x=d;if(descente(h,x,m)>.15)for(let y=x+200;y+m<=fin;y+=200)if(descente(h,y,m)<=.15){x=y;break}

@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 81</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 82</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1043,7 +1043,7 @@ const tick6=tick;
 tick=function(){const av=R?.bloc?.phase;tick6();if(!R?.t0)return;
  const now=Date.now(),cad=now-sensors.cadAt<3500?sensors.cad:null,hr=now-sensors.hrAt<5000?sensors.hr:null,cible=$('r-target').textContent,b=R.bloc;
  /* annonce de récupération pour les séances dont le message de fin ne la dit pas */
- if(av==='effort'&&b?.phase==='recup'&&b.kind!=='fraction')setTimeout(()=>{if(R?.voice&&R.bloc)synth('Récupération.')},2500);
+ if(av==='effort'&&b?.phase==='recup'&&b.kind!=='fraction'&&!MODELES[b.kind].top)setTimeout(()=>{if(R?.voice&&R.bloc)synth('Récupération.')},2500);
  if($('r-bloc'))$('r-bloc').hidden=!b;
  $('v-lab').textContent=b?.phase==='effort'&&!MODELES[b.kind].cad?`CADENCE · EFFORT ${MODELES[b.kind].rpe}/10`:`CADENCE · cible ${cible}`;
  $('v-cad').textContent=cad??'–';$('v-cad').style.color=$('r-target').style.color;
@@ -1839,5 +1839,95 @@ tick=function(){tick81();if(!R?.t0||!R.meteo||R.meteoDit||Date.now()-R.t0<12000)
  const t=`Météo : ${Math.round(j.t)} degrés, ressenti ${Math.round(j.r)}. ${j.g>=45?`Rafales à ${Math.round(j.g)} kilomètres heure. `:''}${j.mouille||j.t<=4?'Route peut-être glissante. ':''}${j.fort?'Pas d’effort intense aujourd’hui.':'Prudence dans les descentes.'}`;
  R.note=$('r-alert').textContent=t;R.noteAt=Date.now();if(R.voice)synth(t)};
 try{coach()}catch(e){console.error(e)}
+</script>
+<script>
+/* v82 : écran Séance clarifié, zones au seuil (COROS), fractionnés variés, bilan à l'arrivée */
+
+/* --- zones au seuil et propositions de modification --- */
+const seuil=()=>plan.coros?.seuil||158;
+const BASE={hrmax:{...HRMAX},m:Object.fromEntries(Object.entries(MODELES).map(([k,m])=>[k,m.hr]))};
+Object.assign(MODELES,{
+ trente:{nom:'Trente-trente',rpe:8,hr:162,enchaine:true,debut:'trente-debut',milieu:'recupere',top:'effort',niv:[[10,30,30],[12,30,30],[16,30,30]],but:'relancer plusieurs fois sans t’asphyxier'},
+ pyramide:{nom:'Pyramide',rpe:8,hr:162,enchaine:true,debut:'pyramide-debut',milieu:'recupere',top:'effort',seq:[[60,120,180,120,60],[60,120,180,180,120,60]],niv:[[5,60,90],[6,60,90]],but:'apprendre à doser un effort qui s’allonge puis se raccourcit'},
+ rythme:{nom:'Changements de rythme',rpe:7,hr:158,cad:[90,100],enchaine:true,debut:'rythme-debut',milieu:'reviens',top:'accelere',niv:[[6,60,60],[8,60,60],[10,60,60]],but:'gagner en vivacité'},
+ force:{nom:'Côtes en force',rpe:7,hr:160,cote:true,cad:[65,75],debut:'force-debut',milieu:'recupere',top:'effort',niv:[[4,120,180],[5,120,180],[6,120,180]],but:'renforcer les jambes en côte, sans forcer sur les genoux'}});
+Object.assign(TXT,{'trente-debut':'Attention, début des trente-trente.','pyramide-debut':'Attention, début de la pyramide.','rythme-debut':'Attention, début des changements de rythme.','force-debut':'Attention, début des côtes en force.',recupere:'Récupère.',reviens:'Reviens au rythme.',effort:'Effort.',accelere:'Accélère maintenant.',derniere:'Dernière répétition.'});
+for(const k of ['trente','pyramide','rythme','force'])BASE.m[k]=MODELES[k].hr;
+function caler(){const f=seuil()/158;for(const k in BASE.hrmax)HRMAX[k]=Math.round(BASE.hrmax[k]*f);for(const k in BASE.m)MODELES[k].hr=Math.round(BASE.m[k]*f)}
+caler();
+const zonesS=s=>{const b=[127,139,151,163,176].map(x=>Math.round(x*s/158));return[['1 Récupération','moins de '+b[0]],['2 Endurance',b[0]+' – '+(b[1]-1)],['3 Tempo',b[1]+' – '+(b[2]-1)],['4 Seuil',b[2]+' – '+(b[3]-1)],['5 Très dur',b[3]+' – '+(b[4]-1)],['6 Maximal','plus de '+(b[4]-1)]]};
+/* proposition : deux derniers blocs de référence notés 7 ou 8, cardio moyen écarté du seuil d'au moins 5 bpm dans le même sens */
+function propositionSeuil(){const s=seuil(),l=bilans().filter(b=>b.kind==='reference'&&b.reps[0]?.hr&&b.reps[0].s>=420&&[7,8].includes(+(plan.ressenti||{})[b.d]?.e)&&b.d>(plan.coros?.vu||'')).slice(-2);
+ if(l.length<2)return null;const e=l.map(b=>b.reps[0].hr-s);if(!(e.every(x=>x>=5)||e.every(x=>x<=-5)))return null;
+ const moy=Math.round((e[0]+e[1])/2);return{s,l,alerte:e.some(x=>Math.abs(x)>15),neuf:s+Math.max(-5,Math.min(5,moy))}}
+
+/* --- choix du fractionné selon les sorties analysées --- */
+function choisirType(recents){const out=rides.filter(r=>!r.indoor&&r.dist>=100).slice(-6),km=sum(out,r=>r.dist)/1000,plat=km&&sum(out,r=>r.gain||0)/km<9,
+ cad=out.filter(r=>r.cad>0),lent=cad.length&&sum(cad,r=>r.cad)/cad.length<85;
+ const ordre=[...(lent?['rythme','trente','cadence']:[]),...(plat?['force','pyramide']:['cotes']),'trente','pyramide','tempo','rythme','fraction','cotes','force','cadence'];
+ return{kind:[...new Set(ordre)].find(k=>!recents.slice(-4).includes(k))||'tempo',pourquoi:lent?'ta cadence récente est plutôt basse':plat?'tes dernières sorties étaient peu vallonnées':'pour varier par rapport à tes dernières séances'}}
+const libelle=(M,n,on,off)=>M.seq?`${M.seq[n>5?1:0].map(x=>x/60).join('-')} min`:on<60?`${n} × ${on} s / ${off} s`:`${n} × ${fr(on/60,on%60?1:0)} min`;
+const sessions82=sessions;
+sessions=()=>{const l=sessions82();if(!l)return l;const recents=bilans().filter(b=>b.kind!=='reference').map(b=>b.kind),auj=iso(new Date());
+ for(const s of l){if(!s.blocs||s.blocs.kind==='reference'||(s.key===auj&&plan.frac?.[auj]?.n))continue;
+  const c=choisirType(recents);recents.push(c.kind);const M=MODELES[c.kind],[n,on,off]=M.niv[niveau(c.kind)],q=libelle(M,n,on,off);
+  s.blocs={kind:c.kind,n,on,off};s.name=`${s.type==='climb'?'Montées (VAM)':'Endurance'} + ${M.nom.toLowerCase()} ${q}`;
+  s.steps=`Échauffement 15 min, puis ${M.nom.toLowerCase()} ${q} à ${M.rpe}/10 de ressenti${M.cote?', dans une côte':''}${M.cad?`, à ${M.cad[0]}-${M.cad[1]} tr/min`:''}, puis retour au calme. Tout est annoncé au GPS.`;
+  s.hr=`guide-toi au ressenti (${M.rpe}/10) ; ${M.hr} bpm au maximum`;s.why=`But : ${M.but}. Choisi parce que ${c.pourquoi}. Contenu : ${s.steps}`}
+ return l};
+/* déroulé des formats courts : les répétitions s'enchaînent, avec « Effort » et « Dernière répétition » */
+const tick82=tick;
+tick=function(){const b=R?.bloc,M=b&&MODELES[b.kind],av=b?.phase;
+ if(M){if(M.seq)b.on=M.seq[b.n>5?1:0][(av==='recup'?b.i:b.i-1)]??b.on;
+  if(M.enchaine&&av==='recup'&&Date.now()>=b.fin){b.i++;b.phase='pret';b.fin=Date.now()}}
+ tick82();
+ const c=R?.bloc;if(c&&M?.top&&c.phase==='effort'&&c.dit!==c.i){c.dit=c.i;if(c.i>1||!M.enchaine)annonce(M.top);else setTimeout(()=>{if(R?.bloc)annonce(M.top)},100);if(c.i===c.n&&c.n>1)setTimeout(()=>{if(R?.bloc)annonce('derniere')},1800)}};
+
+/* --- écran Séance --- */
+let ouvertK=null;
+$('coach').addEventListener('click',e=>{const d=e.target.closest('summary')?.parentElement;if(d?.dataset.k)ouvertK=d.open?null:d.dataset.k});
+function clarifier(){const c=$('coach'),l=sessions();if(!l)return;
+ /* un seul bouton météo */
+ c.querySelectorAll('button[data-meteo]').forEach(b=>{if(b.dataset.meteo!==l[0].key)return;b.parentElement.hidden=true;const o=c.querySelector(`[data-out="${b.dataset.meteo}"]`);if(o)o.hidden=true});
+ /* parcours différent : on prévient sans interdire */
+ c.querySelectorAll('.verdict.rouge').forEach(v=>{const k=v.closest('details[data-k]')?.dataset.k||l[0].key,st=ROUTES[k]?.st;
+  if(plan.courte?.[k]&&st){v.className='verdict vert';v.innerHTML=`<b>✅ SÉANCE ADAPTÉE À CE PARCOURS</b>${fr(st.km,1)} km et ${fr(st.up)} m de D+ : ton effort reste le même.`;return}
+  const t=v.textContent.split('À corriger : ')[1]?.split('GPX :')[0]||'';v.style.background='#a8641a';
+  v.innerHTML=`<b>⚠️ PARCOURS DIFFÉRENT DE LA SÉANCE</b>Tu peux partir avec : ton effort reste le même.<br><small>Pour la séance complète : ${esc(t)}</small><br><button data-courte="${k}" style="margin-top:6px">Adapter la séance à ce parcours</button>`});
+ c.querySelectorAll('summary').forEach(s=>{if(s.textContent.includes('❌ GPX refusé'))s.innerHTML=s.innerHTML.replace('❌ GPX refusé',plan.courte?.[s.parentElement.dataset.k]?'✅ adaptée':'⚠️ parcours différent')});
+ /* la forme avant le départ */
+ const hero=c.querySelector('.hero'),bloc=hero&&[...c.children].find(e=>e.contains(hero)),f=$('forme');
+ if(bloc&&f){if((plan.forme||{})[iso(new Date())])bloc.after(f);else c.insertBefore(f,bloc)}
+ /* détails repliés tant que tu ne les ouvres pas */
+ c.querySelectorAll('details.vs[data-k]').forEach(d=>{d.open=d.dataset.k===ouvertK;const s=d.querySelector(':scope>summary');if(s&&!s.dataset.n){s.dataset.n=1;s.insertAdjacentHTML('afterbegin','<b>Parcours, carte et détails · </b>')}});
+ /* le reste dans « Plus » */
+ const reste=[...c.children].filter(e=>e.id!=='plus'&&e.id!=='forme'&&e!==bloc&&e.classList.contains('vs')&&!e.matches('.vp,.vg,.vr')&&/^(Ta semaine|Ta dernière sortie|Défi|Résumé du|Sortie du|Ta priorité|Séance guidée|Poids)/.test(e.querySelector('h2')?.textContent||''));
+ if(reste.length){const d=document.createElement('details');d.id='plus';d.className='vs an';d.innerHTML='<summary><b>Plus : ta semaine, ta dernière sortie, défi</b></summary>';d.append(...reste);c.append(d)}
+ /* zones : une seule carte, au seuil */
+ const vieux=$('fcr')?.closest('.an');if(vieux){vieux.hidden=true;vieux.insertAdjacentHTML('afterend',`<div class="vr an" id="zs"><h2>Tes zones cardiaques</h2><p>Seuil : <input id="zs-v" type="number" inputmode="numeric" min="120" max="185" value="${seuil()}" style="width:5rem;font:inherit"> bpm (comme dans COROS)</p>${table(['Zone','bpm'],zonesS(seuil()))}<p class="m">Le coach te proposera un changement si deux blocs de référence le justifient. Il ne change rien sans ton accord.</p></div>`)}
+ const p=propositionSeuil();if(p)c.insertAdjacentHTML('afterbegin',`<div class="vs an" id="prop"><h2>Ton seuil cardiaque</h2><p>Tes deux derniers blocs de référence (${p.l.map(b=>`${b.d.slice(8)}/${b.d.slice(5,7)} : ${b.reps[0].hr} bpm`).join(', ')}) s’écartent de ton seuil actuel, ${p.s} bpm.</p>${p.alerte?'<p><b>L’écart est très inhabituel : parles-en à un médecin avant de changer quoi que ce soit.</b></p><button data-seuil="non">Compris</button>':`<p>Je propose <b>${p.neuf} bpm</b>. Si tu acceptes, reporte-le aussi dans COROS.</p><button class="p" data-seuil="${p.neuf}">Accepter</button> <button data-seuil="non">Refuser</button>`}</div>`)}
+const coach82=coach;
+coach=()=>{coach82();try{clarifier()}catch(e){console.error(e)}};
+$('coach').addEventListener('click',e=>{const t=e.target,k=t.dataset?.courte,v=t.dataset?.seuil;
+ if(k){(plan.courte??={})[k]=1;savePlan();coach()}
+ else if(v){plan.coros={seuil:v==='non'?seuil():+v,vu:iso(new Date())};savePlan();caler();coach()}});
+$('coach').addEventListener('change',e=>{if(e.target.id!=='zs-v')return;const v=+e.target.value;if(v>=120&&v<=185){(plan.coros??={}).seuil=v;savePlan();caler();coach()}});
+
+document.head.insertAdjacentHTML('beforeend','<style>#forme details p{display:inline-block;margin:4px 10px 4px 0;vertical-align:top}#forme details button{display:block;width:100%}body[data-v=s] #goal{display:none}</style>');
+/* --- bilan à l'arrivée --- */
+function arrivee(a){const b=(plan.blocs||{})[a.jour],M=b&&MODELES[b.kind],prec=bilans().filter(x=>x.kind===b?.kind&&x.d<a.jour&&x.reps.length).at(-1),moy=(x,k)=>Math.round(sum(x.reps,r=>r[k]||0)/x.reps.length);
+ let effort='',bien=`tu as roulé ${fr(a.km,1)} km jusqu’au bout`,travail='garde un début de sortie bien souple';
+ if(b?.reps.length){const r={vam:moy(b,'vam'),hr:moy(b,'hr'),cad:moy(b,'cad'),kmh:moy(b,'kmh')};
+  effort=`<h3>${M.nom} : ${b.reps.length} sur ${b.n}</h3><p>Cardio ${r.hr||'–'} bpm · cadence ${r.cad||'–'} · ${r.kmh} km/h${M.cote?` · ${r.vam} m/h en montée`:''}</p>`+(prec?`<p>La fois précédente : ${moy(prec,'hr')||'–'} bpm · ${moy(prec,'kmh')} km/h${M.cote?` · ${moy(prec,'vam')} m/h`:''}.</p>`:'<p class="m">Premier repère : les prochaines séances se compareront à celui-ci.</p>');
+  if(b.reps.length>=b.n)bien='toutes les répétitions sont faites';else travail='aller au bout de toutes les répétitions, quitte à partir moins fort';
+  if(r.cad&&r.cad<(M.cad?.[0]||75))travail='mouliner un peu plus pendant l’effort, avec un braquet plus petit'}
+ const d=document.createElement('div');d.id='arrivee';d.style.cssText='position:fixed;inset:0;z-index:3000;background:#00111a;color:#eef6f2;overflow:auto;padding:20px';
+ d.innerHTML=`<h2>Bien arrivé !</h2><p style="font-size:1.4rem"><b>${fr(a.km,1)} km en ${Math.floor(a.min)} min</b></p>${effort}<p>✅ <b>Réussi :</b> ${bien}.</p><p>🎯 <b>À travailler :</b> ${travail}.</p><p><b>Ton effort sur 10 ?</b></p><p>${[...Array(10)].map((_,i)=>`<button data-e="${i+1}" style="min-width:3.2rem;margin:3px;font-size:1.2rem">${i+1}</button>`).join('')}</p><p class="m">Importe ensuite le FIT du Dura pour le bilan complet.</p><button class="p" data-fermer style="width:100%">Fermer</button>`;
+ d.onclick=e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.e){(plan.ressenti??={})[a.jour]={e:+t.dataset.e,d:0};savePlan()}d.remove();coach()};
+ document.body.append(d)}
+const finish82=finish;
+finish=function(){if(!R?.t0)return finish82();if(R.bloc?.phase==='effort')try{clore(false)}catch(e){}
+ const a={km:R.dist/1000,min:(Date.now()-R.t0)/6e4,jour:iso(new Date(R.t0))};finish82();if(a.min>=2)try{arrivee(a)}catch(e){console.error(e)}};
+try{coach();view(document.body.dataset.v||'s')}catch(e){console.error(e)}
 </script>
 </body></html>

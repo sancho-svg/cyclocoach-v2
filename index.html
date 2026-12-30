@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 84</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 85</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1934,9 +1934,9 @@ try{coach();view(document.body.dataset.v||'s')}catch(e){console.error(e)}
 /* v83 : rendement cardiaque sur les mêmes côtes, cadence proposée par le coach, repère au cardio pour les efforts longs */
 const rdt=x=>x.h>0?vam(x)/x.h:0,moyR=l=>sum(l,rdt)/l.length;
 blocMontees=function(){const sans=sorties52().filter(r=>!r.indoor&&!r.cl&&!(typeof manuelle==='function'&&manuelle(r))).length,G=groupes();
- return`<div class="an"><h2>Tes mêmes montées</h2><p class="m"><b>VAM/FC</b> : ce que chaque battement te rapporte. Plus il est haut, mieux c’est. 🏆 : ton meilleur passage.</p>${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour repérer les montées : Réglages, « Importer des FIT ».</p>`:''}${G.slice(0,6).map(g=>{const av=g.e.filter(rdt),best=av.length?av.reduce((a,b)=>rdt(b)>rdt(a)?b:a):null,l=g.e.slice(-5);if(best&&!l.includes(best))l.unshift(best);
+ return`<div class="an"><h2>Tes mêmes montées</h2><p class="m"><b>VAM/FC</b> : ce que chaque battement te rapporte. Plus il est haut, mieux c’est. 🏆 : ton meilleur passage.</p>${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour repérer les montées : Réglages, « Importer des FIT ».</p>`:''}${G.length?`<p><b>${G.length} côte${G.length>1?'s':''}</b> parcourue${G.length>1?'s':''} au moins deux fois.</p>`:''}${[['3 à 5 %',0,5],['5 à 7 %',5,7],['7 à 9 %',7,9],['9 % et plus',9,99]].map(([titre,lo,hi])=>{const T=G.filter(g=>{const x=g.ref.g/g.ref.l*100;return x>=lo&&x<hi}).sort((a,b)=>b.e.length-a.e.length);return T.length?`<h3>${titre} (${T.length})</h3>`+T.map(g=>{const av=g.e.filter(rdt),best=av.length?av.reduce((a,b)=>rdt(b)>rdt(a)?b:a):null,l=g.e.slice(-5);if(best&&!l.includes(best))l.unshift(best);
   const ev=av.length>1?Math.round((rdt(av.at(-1))/rdt(av[0])-1)*100):null;
-  return`<details><summary><b>${fr(g.ref.l/1000,1)} km à ${fr(g.ref.g/g.ref.l*100)} %</b> · ${g.e.length} passages${ev===null?'':` · VAM/FC ${ev>0?'+':''}${ev} %`}</summary>${`<div class="cote">${table(['Date','Cad.','VAM','FC','VAM/FC'],l.map(x=>[(x===best?'🏆':'')+jj(x.start).slice(0,5),x.c||'–',fr(vam(x)),x.h||'–',rdt(x)?fr(rdt(x),2):'–']))}</div>`}<p><a href="https://www.openstreetmap.org/?mlat=${g.ref.a[0]}&mlon=${g.ref.a[1]}#map=15/${g.ref.a[0]}/${g.ref.a[1]}" target="_blank" rel="noopener">Voir le pied de la montée</a></p>${certitude(g.e.length,'passage')}</details>`}).join('')||(sans?'':'<p class="m">Aucune montée parcourue deux fois pour le moment.</p>')}</div>`};
+  return`<details><summary><b>${fr(g.ref.l/1000,1)} km à ${fr(g.ref.g/g.ref.l*100)} %</b> · ${g.e.length} passages${ev===null?'':` · VAM/FC ${ev>0?'+':''}${ev} %`}</summary>${`<div class="cote">${table(['Date','Cad.','VAM','FC','VAM/FC'],l.map(x=>[(x===best?'🏆':'')+jj(x.start).slice(0,5),x.c||'–',fr(vam(x)),x.h||'–',rdt(x)?fr(rdt(x),2):'–']))}</div>`}<p><a href="https://www.openstreetmap.org/?mlat=${g.ref.a[0]}&mlon=${g.ref.a[1]}#map=15/${g.ref.a[0]}/${g.ref.a[1]}" target="_blank" rel="noopener">Voir le pied de la montée</a></p>${certitude(g.e.length,'passage')}<p class="m"><b>Coach :</b> ${avis(g)}</p></details>`}).join(''):''}).join('')||(sans?'':'<p class="m">Aucune montée parcourue deux fois pour le moment.</p>')}</div>`};
 
 document.head.insertAdjacentHTML('beforeend','<style>.cote table{font-size:.85rem}.cote td,.cote th{padding-left:4px;padding-right:4px;white-space:nowrap}</style>');
 /* --- cadence : 3 passages à des dates différentes, 2 plages de cadence, au moins 3 % de mieux à cardio égal --- */
@@ -1945,7 +1945,8 @@ const centre=p=>+String(p).split('-')[0]+3;
 const ecrit=c=>`${c-3}-${c+2}`;
 function ajuster(arr){if(!arr||plan.fige)return arr;const c=arr.map(centre);for(const[i,v]of Object.entries(plan.cadCote?.v||{})){const k=+i;if(k>=c.length)continue;c[k]=v;for(let j=0;j<k;j++)c[j]=Math.max(c[j],v);for(let j=k+1;j<c.length;j++)c[j]=Math.min(c[j],v)}return c.map(ecrit)}
 function etudeCad(){const prop=[],essai=[],base=ajuster(grille0('climb'));
- for(const g of groupes()){const k=cls(g.ref.g/g.ref.l*100)-1;if(k<1||k>6)continue;
+ /* toutes les côtes sont examinées ; pour chaque pente, la mieux documentée passe en premier */
+ for(const g of groupes().sort((a,b)=>b.e.length-a.e.length)){const k=cls(g.ref.g/g.ref.l*100)-1;if(k<1||k>6)continue;
   const l=g.e.filter(x=>x.c>=55&&x.c<=100&&rdt(x)&&x.t>=120);if(new Set(l.map(x=>jj(x.start))).size<3)continue;
   const B={};for(const x of l)(B[Math.round(x.c/5)*5]??=[]).push(x);
   const P=Object.entries(B).map(([b,v])=>({b:+b,v,r:moyR(v)})),ici=centre(base[k]),nom=`${fr(g.ref.l/1000,1)} km à ${fr(g.ref.g/g.ref.l*100)} %`;
@@ -1954,6 +1955,10 @@ function etudeCad(){const prop=[],essai=[],base=ajuster(grille0('climb'));
   const vise=Math.max(65,Math.min(92,Math.round(sum(top.v,x=>x.c)/top.v.length))),neuf=ici+Math.max(-3,Math.min(3,vise-ici)),cle=k+':'+vise;
   if(gain>=.03&&Math.abs(neuf-ici)>=2&&!CAD().non[cle]&&!prop.some(p=>p.k===k))prop.push({k,nom,gain,vise,neuf,ici,cle,n:l.length})}
  return{prop,essai}}
+function avis(g){const k=cls(g.ref.g/g.ref.l*100),l=g.e.filter(x=>x.c>=55&&x.c<=100&&rdt(x)&&x.t>=120),d=new Set(l.map(x=>jj(x.start))).size;
+ if(d<3)return`il me faut 3 dates avec cardio et cadence, et au moins 2 min d’effort (${d} pour le moment).`;
+ if(new Set(l.map(x=>Math.round(x.c/5)*5)).size<2)return'une seule cadence essayée : varie-la pour que je puisse comparer.';
+ return`je la prends en compte pour ta cadence sur les pentes de ${CL[k]}.`}
 const grille0=grille;
 grille=type=>ajuster(grille0(type));
 const open83=openRide;

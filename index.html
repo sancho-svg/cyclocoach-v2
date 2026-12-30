@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 78</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 79</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -452,7 +452,7 @@ tick=function(){if(!R||!R.t0)return;const now=Date.now(),min=(now-R.t0)/6e4,r=R.
  if(!free&&have&&t){const m=r[t.i][3]-r[R.last][3],cote=t.d>0?'droite':'gauche';
   turn=`${t.d>0?'↱':'↰'} ${m<1000?Math.round(m/10)*10+' m':fr(m/1000,1)+' km'}`;
   const dire=k=>{if(!R.done.has(k+t.i)){R.done.add(k+t.i);parle(`À ${cote} dans ${k==='b'?10:Math.round(m/10)*10} m`)}};
-  if(m<=35)dire('b');else if(m<=150&&m>60)dire('a')}
+  if(m<=25||(m<=35&&R.done.has('a'+t.i)))dire('b');else if(m<=150)dire('a')}
  if(!free&&have&&t){const m=r[t.i][3]-r[R.last][3];if(m<300){turn=`${t.d>0?'↱ À droite':'↰ À gauche'} dans ${Math.round(m/10)*10} m`;}}
  const etat=!range||!cad?0:cad<lo?-1:cad>hi?1:0;if(etat!==R.etat){R.etat=etat;R.depuis=now}
  if(etat&&now-R.depuis>=30000&&now-(R.dit||0)>=120000){R.dit=now;R.corrige=true;parle(`Cible ${lo} à ${hi}. ${etat<0?'Accélère':'Ralentis'}`)}
@@ -797,7 +797,7 @@ tick=function(){tick2();if(!R?.t0||R.off||R.last===null||!R.ronds)return;
  const d0=R.route.pts[R.last][3],o=R.ronds.find(o=>o.d>d0-10);if(!o)return;const m=o.d-d0;if(m>250)return;
  const ord=o.n===1?'1re':o.n+'e',t=$('r-turn');t.hidden=false;t.textContent=`↻ ${ord} sortie · ${Math.max(0,Math.round(m/10)*10)} m`;
  const dire=(q,id)=>{if(R.dits.has(q+o.d))return;R.dits.add(q+o.d);if(o.n>6)return;if(VH)play(id);else parle(`Rond-point, ${ord} sortie`)};
- if(m<=35)dire('b',`rond-point-${o.n}`);else if(m<=150&&m>60)dire('a',`${Math.round(m/10)*10}-rond-point-${o.n}`)};
+ if(m<=25||(m<=35&&R.dits.has('a'+o.d)))dire('b',`rond-point-${o.n}`);else if(m<=150)dire('a',`${Math.round(m/10)*10}-rond-point-${o.n}`)};
 </script><script>
 /* v47 : séances guidées (repère mensuel, côtes, tempo, fractionné, cadence) */
 const MODELES={
@@ -943,7 +943,7 @@ tick=function(){tick3();if(!R?.t0)return;
  if(R.fourches&&!R.off&&R.last!==null){const r=R.route.pts,d0=r[R.last][3],o=R.fourches.find(o=>o.d>d0-10);
   if(o&&!R.turns.some(t=>Math.abs(r[t.i][3]-o.d)<60)&&!R.ronds?.some(q=>Math.abs(q.d-o.d)<70)){const m=o.d-d0;
    if(m<=150){$('r-order').textContent=`Bifurcation : ${o.c} dans ${Math.max(0,Math.round(m/10)*10)} m`;
-    const k=m<=35?'b':m>60?'a':'';if(k&&!R.ditsF.has(k+o.d)){R.ditsF.add(k+o.d);play(k==='b'?`bifurcation-${o.c}`:`${Math.min(150,Math.max(30,Math.round(m/10)*10))}-bifurcation-${o.c}`)}}}}
+    const k=m<=25||(m<=35&&R.ditsF.has('a'+o.d))?'b':'a';if(!R.ditsF.has(k+o.d)){R.ditsF.add(k+o.d);play(k==='b'?`bifurcation-${o.c}`:`${Math.min(150,Math.max(30,Math.round(m/10)*10))}-bifurcation-${o.c}`)}}}}
  if(R.bloc)suivre()};
 coach();render();
 </script>
@@ -987,7 +987,7 @@ tick=function(){tick5();if(!R?.t0||!R.route.pts.length||R.last===null)return;
  if(i<d.pts.length-1&&R.head!==undefined&&Math.abs(((cap(d.pts[i],d.pts[i+1])-R.head+540)%360)-180)>120)$('r-order').textContent='Retour : demi-tour quand c’est sûr';
  else if(t&&d.pts[t.i][3]-d.pts[i][3]<=250){const m=d.pts[t.i][3]-d.pts[i][3],c=t.d>0?'droite':'gauche';
   $('r-order').textContent=`Retour : à ${c} dans ${Math.round(m/10)*10} m`;
-  const k=m<=35?'b':m>60&&m<=150?'a':'';if(k&&!d.dits.has(k+t.i)){d.dits.add(k+t.i);parle(`À ${c} dans ${k==='b'?10:Math.round(m/10)*10} m`)}}
+  const k=m<=25||(m<=35&&d.dits.has('a'+t.i))?'b':m<=150?'a':'';if(k&&!d.dits.has(k+t.i)){d.dits.add(k+t.i);parle(`À ${c} dans ${k==='b'?10:Math.round(m/10)*10} m`)}}
  else $('r-order').textContent=`Retour : suis le trait bleu, ${reste<1000?Math.round(reste/10)*10+' m':fr(reste/1000,1)+' km'}`};
 const open10=openRide;
 openRide=async f=>{const k=f?null:choisi;await open10(f);if(!R||!k)return;
@@ -997,7 +997,7 @@ coach();render();
 <script>
 /* v46 : la sortie en cours est enregistrée en continu et peut être reprise */
 let vivant=false,copie=0,attente=null;
-const ecrire=v=>dbDo('readwrite',s=>v?s.put(v,'encours'):s.delete('encours')).catch(()=>{});
+let ecrire=v=>dbDo('readwrite',s=>v?s.put(v,'encours'):s.delete('encours')).catch(()=>{});
 function copier(){if(!R?.t0)return;vivant=true;copie=Date.now();
  ecrire({t0:R.t0,libre:!R.route.pts.length,cle:choisi,track:R.track,dist:R.dist,last:R.last,drink:R.drink,eat:R.eat,autoFait:R.autoFait,chaud:R.chaud,bloc:R.bloc,seanceBloc:R.seanceBloc,hr:R.route.hr,vu:copie})}
 const tickS=tick;
@@ -1752,5 +1752,20 @@ coach();
 /* v78 : deux ouvertures rapprochées de l’écran de sortie cassaient la carte : une seule est prise en compte */
 let ouverture=0;const open78=openRide;
 openRide=async f=>{if(R&&Date.now()-ouverture<3000)return;ouverture=Date.now();await open78(f)};
+</script>
+<script>
+/* v79 : toute la bibliothèque d’Antoine sert en roulant.
+   Braquet : en côte, ou si la même correction revient, le conseil porte sur les dents (plus de dents à l’arrière = plus facile). */
+const parle79=parle;
+parle=t=>{const bas=/^Cible .*(Accélère|Reprends)/.test(t),haut=/^Cible .*Ralentis/.test(t);
+ if(R&&(bas||haut)&&!R.bloc){const sens=bas?'bas':'haut',insiste=R.sensDit===sens,cote=pente()>=3;R.sensDit=sens;const id=bas?'braquet-plus':'braquet-moins';
+  if((cote||insiste)&&VH?.[id]){R.sensDit=cote?sens:'';return play(id)}}
+ if(R&&/^Cible .*Bien$/.test(t))R.sensDit='';
+ parle79(t)};
+/* reprise d’une sortie interrompue */
+const reprendre79=reprendre;
+reprendre=async s=>{await reprendre79(s);if(R)setTimeout(()=>{if(R){if(VH?.interruption)play('interruption');else synth('Attention, séance interrompue.')}},1500)};
+/* la sortie en cours ne peut plus être sauvegardée : on le dit une fois */
+ecrire=v=>dbDo('readwrite',s=>v?s.put(v,'encours'):s.delete('encours')).catch(()=>{if(!v||!R||R.stockageDit)return;R.stockageDit=true;R.note='Stockage indisponible : la reprise après coupure ne sera pas possible.';R.noteAt=Date.now();if(VH?.stockage)play('stockage');else synth(R.note)});
 </script>
 </body></html>

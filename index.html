@@ -293,7 +293,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 103</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 104</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -482,7 +482,7 @@ $('ride').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b
  else if(id==='quit')stopRide()};
 $('ride').onchange=e=>{if(e.target.id==='voix'){VOIX=e.target.value;try{localStorage.setItem('cyclocoach_voix',VOIX)}catch(x){}parle('Voici ma voix')}};
 const coach4=coach;
-coach=()=>{coach4();$('coach').insertAdjacentHTML('afterbegin','<div class="vs"><button id="libre" class="p" style="width:100%;font-size:1.2rem;padding:16px">🧭 Sortie libre avec carte</button><p class="m" id="zone-etat"></p></div>')};
+coach=()=>{coach4();$('coach').insertAdjacentHTML('afterbegin','<div class="vs"><button id="libre" class="p" style="width:100%;font-size:1.2rem;padding:16px">🧭 Sortie libre avec carte</button><p class="m" id="zone-etat" style="background:#0f1f1c;border-radius:14px;padding:12px 14px;line-height:1.6"></p></div>')};
 $('coach').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='libre')openRide(true)});
 window.speechSynthesis?.getVoices();
 let VB=null,VH=null,queue=[],playing=false;
@@ -2246,7 +2246,8 @@ function commentaireBloc(d){const b=(plan.blocs||{})[d];if(!b?.reps?.length)retu
 /* v103 : les fichiers FIT d'origine sont copiés un par un dans le dépôt privé (fit/ANNÉE/début.fit), et récupérables */
 const GHC=GH.replace(/[^/]+$/,''),cheminFit=k=>{const t=+k.slice(4);return`fit/${new Date(t*1000).getUTCFullYear()}/${t}.fit`};
 const ghf=(ch,accept,o={})=>fetch(GHC+ch,{cache:'no-store',...o,headers:{Authorization:'Bearer '+cfg().cle,Accept:'application/vnd.github.'+accept}});
-const parDonnees=()=>navigator.connection?.type==='cellular';
+/* le téléphone choisit le réseau : Wi-Fi s'il y en a, sinon données mobiles ; on ne fait que l'afficher */
+const reseau=()=>({wifi:' en Wi-Fi',cellular:' en 4G'})[navigator.connection?.type]||'';
 const b64f=b=>new Promise((ok,ko)=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.onerror=ko;f.readAsDataURL(new Blob([b]))});
 let distants=null,fitsEnCours=false,fitsPause=0,fitsEtat='';
 function direFits(t){if(t!==undefined)fitsEtat=t;const e=$('fit-gh');if(!e)return;const n=[...gardes].filter(k=>distants?.has(k)).length;
@@ -2259,9 +2260,8 @@ async function listerFits(){const S=new Set(),r=await ghf('fit','json');if(r.sta
 async function envoyerFits(){if(fitsEnCours||envoi||!cfg().cle||R||navigator.onLine===false||Date.now()<fitsPause||!gardes.size)return;
  fitsEnCours=true;try{
   distants??=await listerFits();const l=[...gardes].filter(k=>!distants.has(k));
-  if(l.length>5&&parDonnees()){direFits(`${l.length} fichiers à copier sur GitHub : l’envoi commencera en Wi-Fi.`);return}
   let i=0;for(const k of l){if(R||!cfg().cle||navigator.onLine===false)break;if(envoi){await new Promise(x=>setTimeout(x,1500));if(envoi)break}
-   direFits(`Copie des fichiers vers GitHub : ${++i} sur ${l.length}…`);
+   direFits(`Copie des fichiers vers GitHub${reseau()} : ${++i} sur ${l.length}…`);
    const x=await dbDo('readonly',s=>s.get(k));if(!x?.b)continue;envoi=true;
    try{const r=await ghf(cheminFit(k),'json',{method:'PUT',body:JSON.stringify({message:'Fichier '+cheminFit(k),content:await b64f(x.b)})});
     if(!r.ok&&r.status!==422)throw r.status;/* 422 : déjà présent */distants.add(k)}finally{envoi=false}
@@ -2275,6 +2275,8 @@ async function recupererFits(){if(fitsEnCours||!cfg().cle)return;fitsEnCours=tru
     const nom=rides.find(q=>cleFit(q.start)===k)?.name;await dbDo('readwrite',s=>s.put({nom:/\.fit$/i.test(nom||'')?nom:k.slice(4)+'.fit',b},k));gardes.add(k)}catch(e){rates++}}
   if(l.length){await relire();coach()}direFits(rates?`${rates} fichier(s) non récupéré(s) : touche à nouveau « Restaurer depuis GitHub ».`:'')}
  catch(e){direFits('Fichiers non récupérés : touche à nouveau « Restaurer depuis GitHub ».')}finally{fitsEnCours=false}}
+/* réseau retrouvé ou changé (4G ou Wi-Fi) : on reprend sans attendre */
+for(const[o,e]of[[window,'online'],[navigator.connection,'change']])o?.addEventListener?.(e,()=>{fitsPause=0;setTimeout(envoyerFits,2000)});
 setInterval(()=>{envoyerFits();direFits()},20000);setTimeout(envoyerFits,8000);
 document.addEventListener('click',e=>{if(e.target.id==='gh-ok'||e.target.id==='gh-off'){distants=null;fitsPause=0;setTimeout(envoyerFits,3000)}});
 const coach103=coach;coach=()=>{coach103();direFits();direZone()};
@@ -2286,10 +2288,10 @@ const RAYON_ZONE=20;let zoneMeta=null,zoneEtat='',zoneEnCours=false;
 function departHabituel(){const N={};for(const r of rides){if(r.indoor||!(r.tr?.length>1))continue;const a=r.tr[0]/1e4,b=r.tr[1]/1e4,k=a.toFixed(2)+','+b.toFixed(2);(N[k]??=[]).push([a,b])}
  const l=Object.values(N).sort((a,b)=>b.length-a.length)[0];return l?[sum(l,x=>x[0])/l.length,sum(l,x=>x[1])/l.length]:null}
 function direZone(t){if(t!==undefined)zoneEtat=t;const e=$('zone-etat');if(!e)return;
- e.innerHTML=(zoneEtat||(zoneMeta?`✓ Carte hors connexion : ${RAYON_ZONE} km autour de ton départ habituel (${new Date(zoneMeta.at).toLocaleDateString('fr-FR')}).`:'Carte hors connexion de ton secteur : pas encore prête.'))+(zoneEnCours?'':` <button type="button" id="zone-faire">${zoneMeta?'Mettre à jour':'Préparer (Wi-Fi conseillé)'}</button>`)}
+ e.innerHTML=(zoneEtat||(zoneMeta?`✓ Carte hors connexion : ${RAYON_ZONE} km autour de ton départ habituel (${new Date(zoneMeta.at).toLocaleDateString('fr-FR')}).`:'Carte hors connexion de ton secteur : pas encore prête.'))+(zoneEnCours?'':` <button type="button" id="zone-faire">${zoneMeta?'Mettre à jour':'Préparer'}</button>`)}
 async function preparerZone(){if(zoneEnCours||R)return;const c=departHabituel();if(!c)return direZone('Importe d’abord une sortie : je prendrai ton départ habituel comme centre.');
  if(navigator.onLine===false)return direZone('Pas de connexion : réessaie avec internet.');
- zoneEnCours=true;direZone('Téléchargement de la carte de ton secteur (jusqu’à 3 minutes)…');
+ zoneEnCours=true;direZone(`Téléchargement de la carte de ton secteur${reseau()} (jusqu’à 3 minutes)…`);
  try{await libs();const dy=RAYON_ZONE/111,dx=dy/Math.cos(c[0]*RAD),bb=[c[0]-dy,c[1]-dx,c[0]+dy,c[1]+dx].map(x=>x.toFixed(4)).join(',');
   const q=`[out:json][timeout:170][bbox:${bb}];way["highway"~"^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|cycleway|road)(_link)?$"];out tags geom;node["place"~"^(city|town|village|hamlet)$"];out;`;
   const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:q})});if(!r.ok)throw 0;const j=await r.json();if(j.remark)throw 0;
@@ -2318,8 +2320,9 @@ openRide=async f=>{const k=f?null:choisi;await open103(f);const map=R?.map;if(!m
   if(navigator.onLine===false){nommer();$('r-alert').textContent='Carte hors connexion'}}catch(e){console.error(e)}};
 document.addEventListener('click',e=>{if(e.target.id==='zone-faire')preparerZone()});
 {const t=+pref('cyclocoach_zone',0);if(t)zoneMeta={at:t};}
-/* première préparation toute seule, hors données mobiles, un essai par jour */
-setTimeout(()=>{const j=iso(new Date());if(zoneMeta||navigator.onLine===false||parDonnees()||!departHabituel()||pref('cyclocoach_zone_essai','')===j)return;setPref('cyclocoach_zone_essai',j);preparerZone()},20000);
+/* première préparation toute seule, en Wi-Fi ou en 4G, un essai par jour */
+const zoneAuto=()=>{const j=iso(new Date());if(zoneMeta||navigator.onLine===false||R||!departHabituel()||pref('cyclocoach_zone_essai','')===j)return;setPref('cyclocoach_zone_essai',j);preparerZone()};
+setTimeout(zoneAuto,20000);addEventListener('online',()=>setTimeout(zoneAuto,5000));
 </script>
 <script>
 /* démarrage : un seul calcul, une fois toutes les couches en place (render() appelle coach()) */

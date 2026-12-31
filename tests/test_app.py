@@ -117,9 +117,12 @@ with sync_playwright() as p:
     controle('changer le seuil change les zones et les plafonds', g.evaluate("""(t)=>{const a=HRMAX.endu;plan.coros={seuil:148};caler();const z=tempsZones(rides.find(r=>r.start===t)),b=(sessions(),HRMAX.endu);delete plan.coros;caler();sessions();return z[3]>1500&&b<a&&HRMAX.endu===a}""", t0))
 
     # --- copie des FIT dans le dépôt privé (faux), puis téléphone vidé et récupération
-    g.evaluate("async()=>{fitsPause=0;await envoyerFits()}"); g.wait_for_timeout(300)
+    g.evaluate("(t)=>{Object.defineProperty(navigator,'connection',{configurable:true,value:{type:'cellular'}});gardes.clear();gardes.add('fit:'+t)}", t0)
+    # en 4G, avec plus de 5 fichiers en attente (copies fictives du même fichier)
+    g.evaluate("async(t)=>{const x=await dbDo('readonly',s=>s.get('fit:'+t));for(let i=1;i<=6;i++){await dbDo('readwrite',s=>s.put(x,'fit:'+(t-i)));gardes.add('fit:'+(t-i))}}", t0)
+    g.evaluate("async()=>{while(fitsEnCours)await new Promise(r=>setTimeout(r,200));fitsPause=0;await envoyerFits()}"); g.wait_for_timeout(300)
     distant = g.evaluate("Object.entries(DIST.fits)")
-    controle('FIT copié à l’identique dans le dépôt privé', len(distant) == 1 and base64.b64decode(distant[0][1]) == fit and distant[0][0].endswith(f'/{t0}.fit'), [x[0] for x in distant])
+    controle('FIT copiés à l’identique dans le dépôt privé, en 4G', len(distant) == 7 and all(base64.b64decode(x[1]) == fit for x in distant) and any(x[0].endswith(f'/{t0}.fit') for x in distant), [x[0] for x in distant])
     g.evaluate("async(k)=>{await dbDo('readwrite',s=>s.delete(k));gardes.delete(k);await recupererFits()}", f'fit:{t0}')
     controle('FIT récupéré depuis le dépôt privé', g.evaluate("async(k)=>{const x=await dbDo('readonly',s=>s.get(k));return gardes.has(k)&&x.b.byteLength}", f'fit:{t0}') == len(fit))
 
@@ -144,6 +147,8 @@ with sync_playwright() as p:
     controle('sortie libre sans réseau : villages affichés', 'Village-Fictif' in g.inner_text('#ride'))
     if os.environ.get('CAPTURE'): g.screenshot(path=os.environ['CAPTURE'])
     g.evaluate("stopRide()")
+    if os.environ.get('CAPTURE'):
+        g.evaluate("view('s');document.getElementById('libre').scrollIntoView({block:'center'})"); g.screenshot(path=os.environ['CAPTURE'])
 
     c = ctx.new_page(); e2 = []; c.on('pageerror', lambda e: e2.append(str(e))); c.route('**/*', filtre)
     c.goto(base + 'commentateur.html'); c.wait_for_timeout(1000)

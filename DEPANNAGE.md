@@ -23,7 +23,7 @@
 |---|---|
 | Ancienne version affichée | fermer complètement l'application, rouvrir avec du réseau |
 | « Sauvegardé » ne s'actualise plus | vérifier le réseau ; sinon créer une nouvelle clé (`aide-cle.html`) puis Désactiver / Activer |
-| FIT « interrompue » | nouvel essai automatique toutes les 5 min ; plus de 5 fichiers partent seulement en Wi-Fi |
+| FIT « interrompue » | nouvel essai automatique toutes les 5 min ou au changement de réseau (Wi-Fi ou 4G) |
 | Pas de carte en sortie libre sans réseau | onglet Séance, « Préparer » sous « Sortie libre » (service Overpass) |
 | Téléphone changé ou effacé | installer l'application, créer une clé, l'activer, « Restaurer depuis GitHub » |
 | Pas de météo | service Open-Meteo |

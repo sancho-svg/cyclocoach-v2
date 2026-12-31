@@ -158,6 +158,10 @@ with sync_playwright() as p:
     a, b, c = g.evaluate(FAB, 0.4), g.evaluate(FAB, 0), g.evaluate(FAB, -0.3)
     controle('fiche : progrès, stagnation et baisse reconnus', a['m'] > 57 and a['d'] > .1 and abs(b['m'] - 50) < 1 and abs(b['d']) < .05 and c['m'] < 45 and c['d'] < -.1, [a, b, c])
     controle('fiche : récupération jugée à cardio de départ comparable', abs(b['r'] - 50) < 2.5, b)
+    # deux mois assidus, une coupure, puis trois séances en une semaine : pas de chute le jour où l'on roule
+    REG = """()=>{const v=[rides,plan.prov,plan.renfo];plan.prov=[];plan.renfo={};const n=Math.floor(Date.now()/1000)-3600,J=[];for(let i=90;i>30;i-=2)J.push(i);J.push(5,3,0);
+      rides=J.map(i=>({start:n-i*86400,an:AN,name:'x.fit',dist:30000,time:4000,gain:100,indoor:false,cad:1,ct:1,hr:1,ht:1,z:[1,1,1,1,1],c:CL.map(()=>({t:0,d:0,up:0,cad:0,ct:0,hr:0,ht:0}))}));fiCache=null;const D=fiche().E.map(e=>e.d[7]);[rides,plan.prov,plan.renfo]=v;fiCache=null;return[D.at(-1),Math.min(...D),Math.max(...D)]}"""
+    z = g.evaluate(REG); controle('fiche : régularité sans chute brutale', z[0] >= 0 and z[1] >= -1 and .1 < z[2] <= 1, z)
     controle('fiche : recalcul identique', a['meme'])
     g.evaluate("delete plan.ficheVue;ouvrirFiche()"); g.wait_for_timeout(300)
     controle('fiche affichée avec ses 8 notes', g.locator('#fiche .fi-r').count() == 8 and 'NaN' not in g.inner_text('#fiche') and 'undefined' not in g.inner_text('#fiche'), g.inner_text('#fiche')[:300])

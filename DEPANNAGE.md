@@ -5,6 +5,10 @@
 2. Après une modification : augmenter `Version NN` dans `index.html`, relancer le contrôle, publier.
 3. Ce dépôt est **public** : aucune donnée personnelle, aucune clé, aucune sauvegarde.
 
+4. GitHub relance ce contrôle à chaque publication (onglet Actions), après la mise en ligne : il prévient, il ne bloque pas.
+5. Démarrage : `coach()` et `render()` ne sont lancés qu'une fois, dans le dernier `<script>`. Ne pas les rappeler à la fin de chaque couche.
+6. Zones et plafonds cardio : tout part de `seuil()`.
+
 ## Fichiers
 | Fichier | Rôle |
 |---|---|
@@ -19,6 +23,8 @@
 |---|---|
 | Ancienne version affichée | fermer complètement l'application, rouvrir avec du réseau |
 | « Sauvegardé » ne s'actualise plus | vérifier le réseau ; sinon créer une nouvelle clé (`aide-cle.html`) puis Désactiver / Activer |
+| FIT « interrompue » | nouvel essai automatique toutes les 5 min ; plus de 5 fichiers partent seulement en Wi-Fi |
+| Pas de carte en sortie libre sans réseau | onglet Séance, « Préparer » sous « Sortie libre » (service Overpass) |
 | Téléphone changé ou effacé | installer l'application, créer une clé, l'activer, « Restaurer depuis GitHub » |
 | Pas de météo | service Open-Meteo |
 | Carte hors connexion impossible à préparer | service Overpass (`overpass-api.de`), réessayer plus tard |

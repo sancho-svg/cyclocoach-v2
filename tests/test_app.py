@@ -1,7 +1,7 @@
 """Contrôle de CycloCoach avec des données FICTIVES (dépôt public : ne rien y mettre de personnel).
 Lancer depuis la racine du dépôt :  python3 tests/test_app.py   (Python + Playwright + Chromium)
 """
-import datetime, functools, http.server, math, os, sys, tempfile, threading
+import base64, datetime, functools, http.server, json, math, os, struct, sys, tempfile, threading, time
 from playwright.sync_api import sync_playwright
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +14,20 @@ def serveur():
     threading.Thread(target=s.serve_forever, daemon=True).start()
     return f'http://127.0.0.1:{s.server_port}/'
 
+def fit_fictif(debut, n=4000):
+    """Petit fichier FIT valide : lieu, altitude, cadence et cardio inventés."""
+    t0, S = int(debut) - 631065600, 2**31 / 180
+    champs = [(253,4,134),(0,4,133),(1,4,133),(5,4,134),(2,2,132),(4,1,2),(3,1,2)]
+    ses = [(253,4,134),(2,4,134),(9,4,134),(8,4,134),(5,1,0),(22,2,132)]
+    d = lambda loc, num, ch: bytes([64|loc,0,0]) + struct.pack('<HB', num, len(ch)) + b''.join(bytes(c) for c in ch)
+    corps = d(0, 20, champs); dist = 0; alt = 100
+    for i in range(n):
+        g = 5 if (i // 400) % 2 else -5
+        v = 4 if g > 0 else 8; dist += v; alt += v * g / 100
+        corps += b'\0' + struct.pack('<IiiIHBB', t0+i, int((45+dist/111000)*S), int(1*S), int(dist*100), int((alt+500)*5), 80, 150 if g > 0 else 125)
+    corps += d(1, 18, ses) + b'\1' + struct.pack('<IIIIBH', t0+n, t0, int(dist*100), n*1000, 2, 400)
+    return bytes([14,16,0,0]) + struct.pack('<I', len(corps)) + b'.FIT\0\0' + corps + b'\0\0'
+
 def gpx_fictif():
     pts = []
     for i in range(1201):                       # 24 km, deux côtes, coordonnées inventées
@@ -24,10 +38,18 @@ def gpx_fictif():
     f.write('<?xml version="1.0"?><gpx version="1.1"><trk><trkseg>' + ''.join(pts) + '</trkseg></trk></gpx>')
     f.close(); return f.name
 
-FAUX_GITHUB = """()=>{const vrai=window.fetch;window.DIST={f:null,puts:0};window.fetch=async(u,o={})=>{
- if(!String(u).includes('api.github.com'))return vrai(u,o);
- const rep=(s,x)=>({ok:s<300,status:s,json:async()=>x,text:async()=>JSON.stringify(x)});
+FAUX_GITHUB = """()=>{const vrai=window.fetch;window.DIST={f:null,puts:0,fits:{}};window.fetch=async(u,o={})=>{u=String(u);
+ if(u.includes('overpass-api.de')){window.OVER=(window.OVER||0)+1;const c=[45,1],E=[{type:'node',lat:45.001,lon:1.001,tags:{place:'village',name:'Village-Fictif'}}];
+  for(let i=0;i<300;i++)E.push({type:'way',tags:{highway:i%5?'tertiary':'primary',name:'Rue '+i},geometry:[0,1,2].map(k=>({lat:45+i*.001-.15+k*.0004,lon:1+k*.001}))});
+  return{ok:true,status:200,json:async()=>({elements:E})}}
+ if(!u.includes('api.github.com'))return vrai(u,o);
+ const rep=(s,x)=>({ok:s<300,status:s,json:async()=>x,text:async()=>JSON.stringify(x),arrayBuffer:async()=>x});
  if(o.headers.Authorization!=='Bearer bonne')return rep(401,{});
+ const m=/contents\\/(fit.*)$/.exec(u);
+ if(m){const p=m[1],F=DIST.fits;if(o.method==='PUT'){if(F[p])return rep(422,{});F[p]=JSON.parse(o.body).content;return rep(201,{})}
+  if(F[p])return rep(200,Uint8Array.from(atob(F[p]),c=>c.charCodeAt(0)).buffer);
+  const l=[...new Set(Object.keys(F).filter(k=>k.startsWith(p+'/')).map(k=>k.slice(p.length+1).split('/')[0]))];
+  return l.length?rep(200,l.map(n=>({name:n,type:/fit$/.test(n)?'file':'dir'}))):rep(404,{})}
  if(o.method==='PUT'){DIST.f=decodeURIComponent(escape(atob(JSON.parse(o.body).content)));DIST.puts++;return rep(200,{content:{sha:'s'+DIST.puts}})}
  if(!DIST.f)return rep(404,{});return rep(200,{sha:'s'+DIST.puts})}}"""
 
@@ -37,7 +59,7 @@ def controle(nom, ok, detail=''):
 
 base = serveur()
 with sync_playwright() as p:
-    nav = p.chromium.launch()
+    nav = p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
     ctx = nav.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Europe/Paris', accept_downloads=True, service_workers='block')
     g = ctx.new_page(); erreurs, dehors = [], []
     g.on('pageerror', lambda e: erreurs.append(str(e)) if 'ServiceWorker' not in str(e) else None)
@@ -85,6 +107,43 @@ with sync_playwright() as p:
     g.evaluate(FAUX_GITHUB); g.evaluate("view('r')"); g.wait_for_timeout(500)
     g.fill('#gh-cle', 'bonne'); g.click('#gh-ok'); g.wait_for_timeout(1000)
     controle('sauvegarde automatique (faux GitHub)', g.evaluate("DIST.puts") >= 1 and 'bonne' not in (g.evaluate("DIST.f") or 'bonne'))
+
+    # --- import d'un FIT, zones au seuil
+    t0 = int(time.time()) - 3 * 3600; fit = fit_fictif(t0)
+    g.locator('#fit').set_input_files({'name': 'Sortie_fictive.fit', 'mimeType': 'application/octet-stream', 'buffer': fit}); g.wait_for_timeout(3500)
+    controle('FIT importé', g.evaluate("(t)=>rides.some(r=>r.start===t&&Math.round(r.dist)>20000&&r.cl.length>0)", t0))
+    z = g.evaluate("(t)=>tempsZones(rides.find(r=>r.start===t))", t0)
+    controle('zones cardiaques calées sur le seuil', z and z[0] > 1500 and z[2] > 1500 and z[3] == 0, z)
+    controle('changer le seuil change les zones et les plafonds', g.evaluate("""(t)=>{const a=HRMAX.endu;plan.coros={seuil:148};caler();const z=tempsZones(rides.find(r=>r.start===t)),b=(sessions(),HRMAX.endu);delete plan.coros;caler();sessions();return z[3]>1500&&b<a&&HRMAX.endu===a}""", t0))
+
+    # --- copie des FIT dans le dépôt privé (faux), puis téléphone vidé et récupération
+    g.evaluate("async()=>{fitsPause=0;await envoyerFits()}"); g.wait_for_timeout(300)
+    distant = g.evaluate("Object.entries(DIST.fits)")
+    controle('FIT copié à l’identique dans le dépôt privé', len(distant) == 1 and base64.b64decode(distant[0][1]) == fit and distant[0][0].endswith(f'/{t0}.fit'), [x[0] for x in distant])
+    g.evaluate("async(k)=>{await dbDo('readwrite',s=>s.delete(k));gardes.delete(k);await recupererFits()}", f'fit:{t0}')
+    controle('FIT récupéré depuis le dépôt privé', g.evaluate("async(k)=>{const x=await dbDo('readonly',s=>s.get(k));return gardes.has(k)&&x.b.byteLength}", f'fit:{t0}') == len(fit))
+
+    # --- cadence : pas de conclusion entre un passage tranquille et un passage forcé
+    PASS = """(l)=>{const v=rides,n=Date.now()/1000;rides=l.map(([c,h,V],i)=>({start:n-(9-i)*86400*5,name:'x.fit',dist:30000,time:5400,gain:300,indoor:false,cad:c*90,ct:90,hr:h*90,ht:90,z:[1,1,1,1,1],
+      c:CL.map(()=>({t:0,d:0,up:0,cad:0,ct:0,hr:0,ht:0})),cl:[{a:[45,1],b:[45.01,1.01],l:1500,g:90,t:Math.round(90/V*3600),h,c}]}));const p=etudeCad().prop.map(p=>p.vise);rides=v;return p}"""
+    controle('cadence : effort plus fort non confondu avec meilleure cadence', g.evaluate(PASS, [[70,150,810],[70,151,819],[70,149,801],[85,132,648],[85,133,657],[85,131,639]]) == [])
+    controle('cadence : vrai gain à cardio proche détecté', g.evaluate(PASS, [[70,140,780],[70,141,785],[70,139,775],[85,140,700],[85,141,705],[85,139,695]]) == [70])
+    controle('annonces « accélère » et « ralentis »', g.evaluate("""()=>{const p=parle,d=[];parle=t=>d.push(t);R={track:[],hors:0};const n=Date.now();
+      for(const c of[60,110])for(let i=0;i<=6;i++)annonceCadence(c,84,89,2,n+(c===110?60000:0)+i*1000);R=null;parle=p;return d.some(x=>/Accélère/.test(x))&&d.some(x=>/Ralentis/.test(x))}"""))
+
+    # --- renforcement guidé : la séance va au bout toute seule
+    controle('renforcement guidé jusqu’à la fin', g.evaluate("""async()=>{rfLancer('A');clearInterval(RF.h);const n=RF.l.length;for(let i=0;i<9000&&!RF.fini;i++){RF.der-=1000;rfBattre()}
+      const ok=RF.fini&&RF.i===n&&plan.renfoS==='A';rfFermer();return ok}"""))
+
+    # --- carte du secteur, puis sortie libre sans réseau
+    g.evaluate("async()=>{await preparerZone()}")
+    controle('carte du secteur enregistrée', g.evaluate("async()=>(await dbDo('readonly',s=>s.get('zone')))?.ways.length") == 300)
+    g.evaluate("Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false})")
+    g.evaluate("async()=>{await openRide(true)}"); g.wait_for_timeout(800)
+    controle('sortie libre sans réseau : carte dessinée', g.evaluate("""()=>{const c=document.querySelector('.leaflet-fond-pane canvas');if(!c)return false;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i])return true;return false}"""))
+    controle('sortie libre sans réseau : villages affichés', 'Village-Fictif' in g.inner_text('#ride'))
+    if os.environ.get('CAPTURE'): g.screenshot(path=os.environ['CAPTURE'])
+    g.evaluate("stopRide()")
 
     c = ctx.new_page(); e2 = []; c.on('pageerror', lambda e: e2.append(str(e))); c.route('**/*', filtre)
     c.goto(base + 'commentateur.html'); c.wait_for_timeout(1000)

@@ -286,7 +286,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 95</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 96</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -2204,5 +2204,26 @@ document.addEventListener('visibilitychange',()=>{if(RF&&!RF.fini){if(document.h
   if(!b||!plus||!plus.contains(b)||!r)return;const h=new Date();h.setDate(h.getDate()-1);if(jour(r)<iso(h))return;
   const hero=c.querySelector('.hero'),bloc=hero&&[...c.children].find(e=>e.contains(hero));bloc?bloc.after(b):c.prepend(b)};
  new MutationObserver(monter).observe($('coach'),{childList:true,subtree:true});monter()}
+</script>
+<style>#grille-sortie table{width:100%;min-width:0;table-layout:fixed;font-size:.95rem}#grille-sortie th,#grille-sortie td{padding:6px 4px;white-space:nowrap}</style>
+<script>
+/* compte rendu : la grille de cadence après la sortie, avec ce qui a changé */
+{const actuelle=()=>['endu','climb'].map(t=>plan.fige?plan.fige.map(c=>`${c-3}-${c+3}`):grille(t));
+ const avantSortie=d=>{const a=(plan.adapt||[]).find(x=>x.d===d);if(!a||!plan.delta)return actuelle();
+  const garde=plan.delta;plan.delta=garde.map((v,i)=>v-(+a.delta[i]||0));const g=actuelle();plan.delta=garde;return g};
+ function carteGrille(){const b=$('bilanS'),r=rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).at(-1);if(!b||!r)return;
+  const d=jour(r),g=actuelle();let e=plan.grilleSuivi,neuf=false;
+  if(!e){e={d,avant:avantSortie(d),g};neuf=true}else if(e.d!==d){e={d,avant:d>e.d?e.g:avantSortie(d),g};neuf=true}else if(String(e.g)!==String(g)){e={...e,g};neuf=true}
+  if(neuf){plan.grilleSuivi=e;savePlan()}
+  const change=String(e.avant)!==String(g),attente=!(plan.evalue||{})[d]&&(plan.seances||{})[d]&&!(plan.ressenti||{})[d];
+  const cle=d+'|'+g+'|'+e.avant+'|'+attente,vieux=$('grille-sortie');if(vieux&&vieux.parentElement===b&&vieux.dataset.c===cle)return;vieux?.remove();
+  const cel=(t,i)=>{const a=e.avant[t]?.[i],n=g[t][i];return a&&a!==n?`<s>${a}</s><br><b>${n}</b>`:n};
+  const tab=table(['Pente','Endurance','Montées'],g[0].map((_,i)=>[CL[i+1],cel(0,i),cel(1,i)]));
+  const div=document.createElement('div');div.id='grille-sortie';div.dataset.c=cle;
+  if(change){div.style.cssText='border:2px solid #ffb020;border-radius:12px;padding:10px;margin:10px 0';
+   const a=(plan.adapt||[]).find(x=>x.d===d);div.innerHTML=`<h3>🔔 Ta grille de cadence a changé</h3>${tab}<p class="m">Valeurs barrées : avant cette sortie. En gras : nouvelle cible, en tr/min.${a?' Pourquoi : '+esc(a.why)+'.':''}</p>`}
+  else div.innerHTML=`<details><summary>Grille de cadence : inchangée après cette sortie</summary>${tab}</details>${attente?'<p class="m">Elle sera revue quand tu auras noté ton ressenti.</p>':''}`;
+  const ou=b.querySelector(':scope>details');ou?b.insertBefore(div,ou):b.append(div)}
+ new MutationObserver(carteGrille).observe($('coach'),{childList:true,subtree:true});carteGrille()}
 </script>
 </body></html>

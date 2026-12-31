@@ -163,11 +163,13 @@ const table=(head,rows)=>`<div class="wrap"><table><tr>${head.map(h=>`<th>${h}</
 const slopes=(s,prev)=>table(['Pente','Durée','km/h','VAM','Cadence','FC',...(prev?['Évolution']:[])],s.c.map((k,i)=>{const row=[CL[i],dur(k.t),fr(k.v,1),i>1?fr(k.vam):'–',fr(k.cad),fr(k.hr)];
  if(prev){const o=prev.c[i],u=i>1,x=u?k.vam-o.vam:k.v-o.v;row.push(k.t<600||o.t<600?'trop peu':(x>0?'+':'')+fr(x,u?0:1)+(u?' m/h':' km/h'))}return row}));
 
+/* début d'une période de n mois (0 : depuis août 2025) : le jour compte en entier */
+function debutPeriode(m){if(!m)return Date.UTC(2025,7,25)/1000;const x=new Date(),j=x.getDate();x.setHours(0,0,0,0);x.setDate(1);x.setMonth(x.getMonth()-m);x.setDate(Math.min(j,new Date(x.getFullYear(),x.getMonth()+1,0).getDate()));return x/1000}
 function render(){
  $('per').innerHTML=rides.length?[[1,'1 mois'],[3,'3 mois'],[6,'6 mois'],[0,'Depuis août 2025']].map(([m,l])=>`<button data-m="${m}" aria-pressed="${m===period}">${l}</button>`).join(''):'';
  if(!rides.length){$('out').innerHTML='<p>Importe tes fichiers FIT exportés depuis COROS. Tu peux en choisir plusieurs à la fois.</p>';return}
- const since=m=>{const x=new Date();x.setMonth(x.getMonth()-m);return x/1000};
- const from=period?since(period):Date.UTC(2025,7,25)/1000;
+ const since=debutPeriode;
+ const from=since(period);
  const cur=rides.filter(r=>r.dist>=100&&r.start>=from),prev=period?rides.filter(r=>r.dist>=100&&r.start<from&&r.start>=since(2*period)):[];
  const s=stats(cur),months={};
  cur.forEach(r=>(months[new Date(r.start*1000).toISOString().slice(0,7)]??=[]).push(r));
@@ -284,7 +286,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 94</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 95</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -528,17 +530,17 @@ const coach6=coach;
 coach=()=>{coach6();$('coach').insertAdjacentHTML('afterbegin',hero());heroMeteo()};
 function insights(){const all=rides.filter(r=>r.dist>=100);if(!all.length)return;
  const now=Date.now()/1000,bet=(a,b)=>all.filter(r=>!r.indoor&&r.start>now-a*86400&&r.start<=now-b*86400);
- const A=stats(bet(90,0)),B=stats(bet(180,90)),g={'💪 Forces':[],'🎯 À travailler':[],'⏸️ Stagnations':[]};
+ const j=period?Math.round((now-debutPeriode(period))/86400):90,A=stats(bet(j,0)),B=stats(bet(2*j,j)),g={'💪 Forces':[],'🎯 À travailler':[],'⏸️ Stagnations':[]};
  const add=(label,a,b,unit,n=0)=>{if(!(a>0&&b>0))return;const d=(a-b)/b;g[d>=.03?'💪 Forces':d<=-.03?'🎯 À travailler':'⏸️ Stagnations'].push(`${label} : ${fr(a,n)} ${unit} contre ${fr(b,n)} (${d>0?'+':''}${fr(d*100)} %)`)};
  for(const i of[2,3,4,5])if(A.c[i].t>=600&&B.c[i].t>=600)add('VAM en '+CL[i],A.c[i].vam,B.c[i].vam,'m/h');
  if(A.c[1].t>=600&&B.c[1].t>=600)add('Vitesse à plat',A.c[1].v,B.c[1].v,'km/h',1);
- const far=l=>Math.max(0,...l.map(r=>r.dist/1000));add('Plus longue sortie',far(bet(90,0)),far(bet(180,90)),'km');
- const M={};for(const r of all){const k=iso(new Date(r.start*1000)).slice(0,7);M[k]=(M[k]||0)+r.dist/1000}
- const keys=Object.keys(M).sort(),max=Math.max(...Object.values(M)),w=360/keys.length;
- const depuis=period?new Date().setMonth(new Date().getMonth()-period)/1000:Date.UTC(2025,7,25)/1000,sel=all.filter(r=>r.start>=depuis),tot=f=>sum(sel,f);
+ const far=l=>Math.max(0,...l.map(r=>r.dist/1000));add('Plus longue sortie',far(bet(j,0)),far(bet(2*j,j)),'km');
+ const depuis=debutPeriode(period),sel=all.filter(r=>r.start>=depuis),tot=f=>sum(sel,f);
+ const M={};for(const r of sel){const k=iso(new Date(r.start*1000)).slice(0,7);M[k]=(M[k]||0)+r.dist/1000}
+ const keys=Object.keys(M).sort(),max=Math.max(1,...Object.values(M)),w=360/Math.max(1,keys.length);
  $('out').insertAdjacentHTML('afterbegin',`<div class="tiles t2"><span><b>${fr(tot(r=>r.dist)/1000)}</b>km ${period?'sur '+period+' mois':'au total'}</span><span><b>${fr(tot(r=>r.gain))}</b>m de D+</span><span><b>${fr(tot(r=>r.time)/3600)}</b>heures</span><span><b>${sel.length}</b>sorties</span></div>
  <h2>Kilomètres par mois</h2><svg class="chart" viewBox="0 0 360 140" role="img" aria-label="Kilomètres par mois">${keys.map((k,i)=>`<rect x="${i*w+2}" y="${110-M[k]/max*95}" width="${w-4}" height="${M[k]/max*95}" rx="3"/><text x="${i*w+w/2}" y="124">${k.slice(5)}</text>${!i||k.endsWith('-01')?`<text x="${i*w+w/2}" y="137">${k.slice(0,4)}</text>`:''}<text x="${i*w+w/2}" y="${106-M[k]/max*95}">${Math.round(M[k])}</text>`).join('')}</svg>
- <h2>Ton analyse</h2><p class="m">3 derniers mois comparés aux 3 précédents. Le vent et les parcours peuvent expliquer une partie des écarts.</p>${Object.entries(g).map(([t,l])=>`<div class="card2"><h3>${t}</h3><p>${l.join('<br>')||'Rien de net pour le moment.'}</p></div>`).join('')}`)}
+ <h2>Ton analyse</h2><p class="m">${period?(period>1?period+' derniers mois comparés aux '+period+' précédents':'Dernier mois comparé au précédent'):'3 derniers mois comparés aux 3 précédents (rien à comparer avant août 2025)'}. Le vent et les parcours peuvent expliquer une partie des écarts.</p>${Object.entries(g).map(([t,l])=>`<div class="card2"><h3>${t}</h3><p>${l.join('<br>')||'Rien de net pour le moment.'}</p></div>`).join('')}`)}
 const render1=render;render=()=>{render1();insights()};
 $('save').addEventListener('click',()=>{try{localStorage.setItem('cyclocoach_save',Date.now())}catch(e){}});
 render();
@@ -703,7 +705,7 @@ coach=()=>{coach12();const E=efficacite(),c=$('coach');
  for(const s of sessions()||[]){const r=ROUTES[s.key],d=c.querySelector(`details[data-k="${s.key}"]`);if(!r?.pts||!d)continue;
   const m=Array(8).fill(0);for(let i=1;i<r.pts.length;i++)m[cls(gradeAt(r.pts,i))]+=r.pts[i][3]-r.pts[i-1][3];
   d.insertAdjacentHTML('beforeend',`<h3>Cadences sur ce parcours</h3>`+table(['Pente','km','Cadence','Source'],m.map((x,k)=>x>=100?[CL[k],fr(x/1000,1),k?s.cad[k-1]:'selon la route','grille par pente']:null).filter(Boolean)))}};
-function effBloc(){const from=period?new Date().setMonth(new Date().getMonth()-period)/1000:Date.UTC(2025,7,25)/1000,E=efficacite(from),T=efficacite();
+function effBloc(){const from=debutPeriode(period),E=efficacite(from),T=efficacite();
  const per=rides.filter(r=>!r.indoor&&r.start>=from&&r.dist>=100),lus=per.filter(r=>r.c.some(k=>k.e)).length,manuels=per.filter(r=>!r.ct&&!r.ht).length;
  const usuel=(sessions0()||[]).find(s=>s.cad)?.cad;
  const resume=table(['Pente','Cadence du coach','Source'],[0,1,2,3,4,5,6,7].map(k=>[CL[k],!plan.noEff&&!plan.fige&&T[k]?.best?'⭐ '+plage(T[k].best.b):usuel?.[k-1]||'selon tes habitudes',!plan.noEff&&!plan.fige&&T[k]?.best?'efficacité':'habituelle']));
@@ -930,7 +932,7 @@ function bilanSeance(){const b=bilans().at(-1);if(!b||Date.now()-new Date(b.d+'T
  const conseil=b.reps.length<b.n?'Toutes les répétitions ne sont pas faites : la prochaine reste au même niveau.':!x?'Note ton ressenti après avoir importé le FIT : le coach ajustera le niveau.':x.e>M.rpe?'Ressenti plus dur que prévu : le niveau ne monte pas.':b.kind==='reference'?'Repère enregistré.':'Réussi : la prochaine séance de ce type monte d’un cran.';
  return`<div class="vs card2"><h2>Séance guidée du ${new Date(b.d+'T12:00:00').toLocaleDateString('fr-FR')}</h2><p><b>${M.nom} : ${b.reps.length} répétition(s) sur ${b.n}</b></p>${table(['N°','Durée','Cardio','Cad.','km/h','VAM'],b.reps.map((r,i)=>[i+1,mmss(r.s),r.hr||'–',r.cad||'–',fr(r.kmh,1),r.vam||'–']))}${v&&prec?`<p>Repère précédent : ${fr(prec.vam)} m/h à ${prec.hr||'–'} bpm ; cette fois ${fr(v)} m/h à ${b.reps[0].hr||'–'} bpm.</p>`:''}<p>${conseil}</p></div>`}
 function courbe(){const c=charge(90),max=Math.max(1,...c.map(x=>Math.max(x.fond,x.recent))),L=k=>c.map((x,i)=>`${i*360/(c.length-1)},${110-x[k]/max*100}`).join(' ');
- return`<h2>Forme et fatigue, 90 jours</h2><svg class="chart" viewBox="0 0 360 120" role="img" aria-label="Charge de fond et fatigue récente"><polyline points="${L('fond')}" fill="none" stroke="#4ade80" stroke-width="3"/><polyline points="${L('recent')}" fill="none" stroke="#ff9f43" stroke-width="2"/></svg><p class="m"><b style="color:#4ade80">Vert</b> : entraînement de fond (6 semaines). <b style="color:#ff9f43">Orange</b> : fatigue récente (7 jours). Estimation à partir de la durée et du cardio de tes sorties importées.</p>`}
+ return`<h2>Forme et fatigue, 90 jours</h2><p class="m">Toujours sur 90 jours, quelle que soit la période choisie.</p><svg class="chart" viewBox="0 0 360 120" role="img" aria-label="Charge de fond et fatigue récente"><polyline points="${L('fond')}" fill="none" stroke="#4ade80" stroke-width="3"/><polyline points="${L('recent')}" fill="none" stroke="#ff9f43" stroke-width="2"/></svg><p class="m"><b style="color:#4ade80">Vert</b> : entraînement de fond (6 semaines). <b style="color:#ff9f43">Orange</b> : fatigue récente (7 jours). Estimation à partir de la durée et du cardio de tes sorties importées.</p>`}
 const coach14=coach;
 coach=()=>{coach14();const c=$('coach');
  for(const t of c.querySelectorAll('details[data-k] table'))if(!t.closest('details.cad')){const d=document.createElement('details');d.className='cad';d.innerHTML='<summary>Repères de cadence</summary>';t.before(d);d.append(t)}
@@ -1209,14 +1211,14 @@ function blocRecords(){
  const l=sorties52();if(!l.length)return'';const max=f=>l.reduce((a,b)=>f(b)>f(a)?b:a);
  const d=max(r=>r.dist),g=max(r=>r.gain),t=max(r=>r.time);
  const m=l.filter(r=>!r.indoor).flatMap(r=>(r.cl||[]).filter(x=>x.l>=1000).map(x=>({...x,start:r.start}))).sort((a,b)=>vam(b)-vam(a))[0];
- return`<div class="an"><h2>Tes records</h2>${table(['','Record'],[['Distance',fr(d.dist/1000,1)+' km',d],['Dénivelé',fr(g.gain)+' m',g],['Durée',dur(t.time),t],...(m?[['VAM (1 km et plus)',fr(vam(m))+' m/h',m]]:[])].map(([n,v,r])=>[n+'<br><small>'+jj(r.start)+'</small>',v]))}</div>`}
+ return`<div class="an"><h2>Tes records</h2><p class="m">Depuis août 2025, quelle que soit la période choisie.</p>${table(['','Record'],[['Distance',fr(d.dist/1000,1)+' km',d],['Dénivelé',fr(g.gain)+' m',g],['Durée',dur(t.time),t],...(m?[['VAM (1 km et plus)',fr(vam(m))+' m/h',m]]:[])].map(([n,v,r])=>[n+'<br><small>'+jj(r.start)+'</small>',v]))}</div>`}
 function bloc30(){
  const now=Date.now()/1000,p=(a,b)=>sorties52().filter(r=>r.start>now-a*86400&&r.start<=now-b*86400),A=p(30,0),B=p(60,30);
  if(!A.length&&!B.length)return'';const a=stats(A),b=stats(B),h=l=>sum(l,r=>r.time)/3600;
  const L=(n,x,y,k=0)=>[n,isFinite(x)?fr(x,k):'–',isFinite(y)?fr(y,k):'–'];
- return`<div class="an"><h2>30 jours contre les 30 précédents</h2>${table(['','30 j','Avant'],[L('Sorties',A.length,B.length),L('km',a.dist,b.dist),L('D+ (m)',a.gain,b.gain),L('Heures',h(A),h(B),1),L('km/h',a.v,b.v,1),L('Cadence',a.cad,b.cad),L('FC',a.hr,b.hr)])}</div>`}
+ return`<div class="an"><h2>30 jours contre les 30 précédents</h2><p class="m">Toujours sur 30 jours, quelle que soit la période choisie.</p>${table(['','30 j','Avant'],[L('Sorties',A.length,B.length),L('km',a.dist,b.dist),L('D+ (m)',a.gain,b.gain),L('Heures',h(A),h(B),1),L('km/h',a.v,b.v,1),L('Cadence',a.cad,b.cad),L('FC',a.hr,b.hr)])}</div>`}
 function blocFin(){
- const l=sorties52().filter(r=>r.fin&&r.time>=5400).slice(-5);if(!l.length)return'';
+ const l=sorties52().filter(r=>r.fin&&r.time>=5400&&r.start>=debutPeriode(period)).slice(-5);if(!l.length)return'';
  const d=sum(l,r=>r.fin.c3-r.fin.c1)/l.length;
  return`<div class="an"><h2>Ta cadence en fin de sortie</h2><p>${d<=-4?`Elle baisse de <b>${fr(-d)} tr/min</b> sur le dernier tiers.`:'Elle <b>tient bien</b> jusqu’au bout.'}</p>${table(['Date','Début','Fin'],l.map(r=>[jj(r.start),r.fin.c1,r.fin.c3]))}<p class="m">Premier et dernier tiers du temps pédalé. Le relief peut jouer.</p>${certitude(l.length,'sortie')}</div>`}
 
@@ -1951,7 +1953,7 @@ try{coach();view(document.body.dataset.v||'s')}catch(e){console.error(e)}
 /* v83 : rendement cardiaque sur les mêmes côtes, cadence proposée par le coach, repère au cardio pour les efforts longs */
 const rdt=x=>x.h>0?vam(x)/x.h:0,moyR=l=>sum(l,rdt)/l.length;
 blocMontees=function(){const sans=sorties52().filter(r=>!r.indoor&&!r.cl&&!(typeof manuelle==='function'&&manuelle(r))).length,G=groupes();
- return`<div class="an"><h2>Tes mêmes montées</h2><p class="m"><b>VAM/FC</b> : ce que chaque battement te rapporte. Plus il est haut, mieux c’est. 🏆 : ton meilleur passage.</p>${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour repérer les montées : Réglages, « Importer des FIT ».</p>`:''}${G.length?`<p><b>${G.length} côte${G.length>1?'s':''}</b> parcourue${G.length>1?'s':''} au moins deux fois.</p>`:''}${[['3 à 5 %',0,5],['5 à 7 %',5,7],['7 à 9 %',7,9],['9 % et plus',9,99]].map(([titre,lo,hi])=>{const T=G.filter(g=>{const x=g.ref.g/g.ref.l*100;return x>=lo&&x<hi}).sort((a,b)=>b.e.length-a.e.length);return T.length?`<h3>${titre} (${T.length})</h3>`+T.map(g=>{const av=g.e.filter(rdt),best=av.length?av.reduce((a,b)=>rdt(b)>rdt(a)?b:a):null,l=g.e.slice(-5);if(best&&!l.includes(best))l.unshift(best);
+ return`<div class="an"><h2>Tes mêmes montées</h2><p class="m">Tous tes passages, quelle que soit la période choisie.</p><p class="m"><b>VAM/FC</b> : ce que chaque battement te rapporte. Plus il est haut, mieux c’est. 🏆 : ton meilleur passage.</p>${sans?`<p><b>${sans} sortie(s) à réimporter</b> pour repérer les montées : Réglages, « Importer des FIT ».</p>`:''}${G.length?`<p><b>${G.length} côte${G.length>1?'s':''}</b> parcourue${G.length>1?'s':''} au moins deux fois.</p>`:''}${[['3 à 5 %',0,5],['5 à 7 %',5,7],['7 à 9 %',7,9],['9 % et plus',9,99]].map(([titre,lo,hi])=>{const T=G.filter(g=>{const x=g.ref.g/g.ref.l*100;return x>=lo&&x<hi}).sort((a,b)=>b.e.length-a.e.length);return T.length?`<h3>${titre} (${T.length})</h3>`+T.map(g=>{const av=g.e.filter(rdt),best=av.length?av.reduce((a,b)=>rdt(b)>rdt(a)?b:a):null,l=g.e.slice(-5);if(best&&!l.includes(best))l.unshift(best);
   const ev=av.length>1?Math.round((rdt(av.at(-1))/rdt(av[0])-1)*100):null;
   return`<details><summary><b>${fr(g.ref.l/1000,1)} km à ${fr(g.ref.g/g.ref.l*100)} %</b> · ${g.e.length} passages${ev===null?'':` · VAM/FC ${ev>0?'+':''}${ev} %`}</summary>${`<div class="cote">${table(['Date','Cad.','VAM','FC','VAM/FC'],l.map(x=>[(x===best?'🏆':'')+jj(x.start).slice(0,5),x.c||'–',fr(vam(x)),x.h||'–',rdt(x)?fr(rdt(x),2):'–']))}</div>`}<p><a href="https://www.openstreetmap.org/?mlat=${g.ref.a[0]}&mlon=${g.ref.a[1]}#map=15/${g.ref.a[0]}/${g.ref.a[1]}" target="_blank" rel="noopener">Voir le pied de la montée</a></p>${certitude(g.e.length,'passage')}<p class="m"><b>Coach :</b> ${avis(g)}</p></details>`}).join(''):''}).join('')||(sans?'':'<p class="m">Aucune montée parcourue deux fois pour le moment.</p>')}</div>`};
 

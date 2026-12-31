@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 89</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 90</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -456,7 +456,8 @@ tick=function(){if(!R||!R.t0)return;const now=Date.now(),min=(now-R.t0)/6e4,r=R.
  if(!free&&have&&t){const m=r[t.i][3]-r[R.last][3];if(m<300){turn=`${t.d>0?'↱ À droite':'↰ À gauche'} dans ${Math.round(m/10)*10} m`;}}
  const etat=!range||!cad?0:cad<lo?-1:cad>hi?1:0;if(etat!==R.etat){R.etat=etat;R.depuis=now}
  annonceCadence(cad,lo,hi,g,now);
- let alert='';if(hr&&hr>R.route.hr){alert='Attention, fréquence cardiaque trop élevée. Ralentis.';if(now-(R.hrSaid||0)>30000){R.hrSaid=now;parle(alert)}}
+ let alert='';if(hr&&hr>R.route.hr){alert='Attention, fréquence cardiaque trop élevée. Ralentis.';}
+ alerteCardio(hr,now,alert);
  if(min>=R.drink){R.drink+=R.boire||20;parle('Pense à boire')}if(min>=R.eat){R.eat+=45;parle('Pense à manger')}
  $('r-turn').textContent=turn;$('r-target').textContent=range||'–';$('r-order').textContent=order;$('r-cad').textContent=`🔄 ${cad??'–'}   ❤️ ${hr??'–'}`;
  $('r-info').textContent=`${have?(g?`Pente ${fr(g)} %`:'Plat 0 %'):'Pente –'} · ${fr(R.dist/1000,1)} km · ${Math.floor(min)} min${!free&&R.last!==null?` · reste ${fr((r.at(-1)[3]-r[R.last][3])/1000,1)} km`:''}`;$('r-alert').textContent=alert||(now-R.noteAt<10000?R.note:'')};
@@ -2065,5 +2066,16 @@ async function amplifier(blob,clips){try{const buf=await blob.arrayBuffer(),v=ne
       if(a>.6)x=Math.sign(x)*(.6+.38*Math.tanh((a-.6)/.38));v.setInt16(i,Math.round(x*32767),true)}break}
    p+=8+n+(n&1)}}
  return new Blob([buf])}catch(e){console.error(e);return blob}}
+</script>
+<script>
+/* Alerte cardio : 1 min au-dessus de la limite, puis toutes les 3 min ; immédiate au-dessus du seuil */
+function alerteCardio(hr,now,texte){
+ if(!hr)return;
+ if(!texte){if(R.hrSur){R.hrSous||=now;if(now-R.hrSous>=10000)R.hrSur=0}return}
+ R.hrSous=0;R.hrSur||=now;
+ const fort=hr>seuil();
+ if(!fort&&now-R.hrSur<60000)return;
+ if(now-(R.hrSaid||0)<(fort?30000:180000))return;
+ R.hrSaid=now;parle(texte)}
 </script>
 </body></html>

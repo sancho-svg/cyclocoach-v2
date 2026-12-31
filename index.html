@@ -166,7 +166,7 @@ const slopes=(s,prev)=>table(['Pente','Durée','km/h','VAM','Cadence','FC',...(p
 /* dates des données comparées */
 function dj(t){return new Date(t*1000).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'})}
 function entre(l){const t=l.map(x=>x.start??x);if(!t.length)return'aucune sortie';const a=dj(Math.min(...t)),b=dj(Math.max(...t));return a===b?`le ${a}`:`du ${a} au ${b}`}
-function realise(d){const u=[...new Set(d)].sort((a,b)=>a-b),n=u.length;return n<=2?`📅 ${u.map(dj).join(' et ')}`:`📅 ${n} sorties · ${dj(u[0])} → ${dj(u[n-1])}`}
+function realise(d){const u=[...new Set([...d].sort((a,b)=>b-a).map(dj))],txt=l=>{const A={};for(const x of l)(A['20'+x.slice(6)]??=[]).push(x.slice(0,5));return Object.entries(A).map(([a,v])=>`${a} : ${v.join(', ')}`).join('<br>')},n=u.length;return`${n} sortie${n>1?'s':''}, de la plus récente à la plus ancienne<br>`+(n<=36?txt(u):`${txt(u.slice(0,12))}<details><summary>Voir les ${n-12} dates plus anciennes</summary>${txt(u.slice(12))}</details>`)}
 /* début d'une période de n mois (0 : depuis août 2025) : le jour compte en entier */
 function debutPeriode(m){if(!m)return Date.UTC(2025,7,25)/1000;const x=new Date(),j=x.getDate();x.setHours(0,0,0,0);x.setDate(1);x.setMonth(x.getMonth()-m);x.setDate(Math.min(j,new Date(x.getFullYear(),x.getMonth()+1,0).getDate()));return x/1000}
 function render(){
@@ -290,7 +290,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 97</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 98</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}

@@ -77,6 +77,11 @@ with sync_playwright() as p:
     with g.expect_download() as dl: g.click('#end')
     controle('trace GPX enregistrée en fin de sortie', dl.value.suggested_filename.endswith('.gpx'))
 
+    g.evaluate("store();savePlan()"); n = len(erreurs); g.reload(); g.wait_for_timeout(2500)
+    controle('réouverture avec historique sans erreur', len(erreurs) == n, erreurs[n:])
+    controle('onglet Séance rempli', g.evaluate("document.getElementById('coach').textContent.length") > 300)
+    controle('séance de renforcement disponible', g.evaluate("!!document.querySelector('[data-rf]')"))
+
     g.evaluate(FAUX_GITHUB); g.evaluate("view('r')"); g.wait_for_timeout(500)
     g.fill('#gh-cle', 'bonne'); g.click('#gh-ok'); g.wait_for_timeout(1000)
     controle('sauvegarde automatique (faux GitHub)', g.evaluate("DIST.puts") >= 1 and 'bonne' not in (g.evaluate("DIST.f") or 'bonne'))

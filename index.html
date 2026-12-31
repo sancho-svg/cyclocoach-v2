@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 91</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 92</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -308,7 +308,7 @@ const EX=[
 const DRAW={Plank:'M30 51L70 60L108 72M30 51V72H18',Side_Bridge:'M32 50L75 62L108 72M32 50V72H20',Butt_Lift_Bridge:'M24 70L55 50L82 46L92 72',Bodyweight_Squat:'M48 36L42 54L68 56L60 72M46 42L76 40','':'M38 45H78L80 72H94M38 45L8 36M78 45L114 40M42 45L40 72'};
 const dessin=id=>`<svg viewBox="0 0 120 80" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><circle cx="${{Plank:21,Side_Bridge:24,Butt_Lift_Bridge:14,Bodyweight_Squat:52,'':31}[id]}" cy="${{Plank:47,Side_Bridge:43,Butt_Lift_Bridge:66,Bodyweight_Squat:27,'':34}[id]}" r="7"/><path d="${DRAW[id]}"/></svg>`;
 const photo=(id,n)=>`<figure><img loading="lazy" alt="${n?'Position 2':'Position 1'}" src="https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${id}/${n}.jpg" onerror="this.parentNode.innerHTML=dessin('${id}')"></figure>`;
-const renfo=(s,l)=>`<details><summary><b>${l}</b> : Renforcement guidé</summary>${rfCarte()}</details>`;
+const renfo=(s,l)=>`<details><summary><b>${l}</b> : Renforcement guidé</summary>${typeof rfCarte==='function'?rfCarte():''}</details>`;
 const gpxStart={};
 async function meteo(k,h){
  const at=gpxStart[k]||[49.146,.226];
@@ -2176,6 +2176,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-rf]');if(b
 document.addEventListener('visibilitychange',()=>{if(RF&&!RF.fini){if(document.hidden)rfPause(true);else navigator.wakeLock?.request('screen').then(w=>{if(RF)RF.wl=w}).catch(()=>{})}});
 /* le renforcement reste accessible tous les jours dans l'onglet Séance */
 {const pose=()=>{const c=$('coach');if(!c||!c.firstElementChild||$('rf-carte'))return;c.insertAdjacentHTML('beforeend',`<div id="rf-carte" class="vs"><h2>Renforcement</h2>${rfCarte()}</div>`)};
- new MutationObserver(pose).observe($('coach'),{childList:true});pose()}
+ new MutationObserver(pose).observe($('coach'),{childList:true});coach();pose()}
 </script>
 </body></html>

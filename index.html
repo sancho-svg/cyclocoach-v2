@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 92</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 93</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -542,16 +542,33 @@ function insights(){const all=rides.filter(r=>r.dist>=100);if(!all.length)return
 const render1=render;render=()=>{render1();insights()};
 $('save').addEventListener('click',()=>{try{localStorage.setItem('cyclocoach_save',Date.now())}catch(e){}});
 render();
+/* cible de cadence d'une pente : le sens de l'écart ET le cardio comptent */
+function pasCadence(r,i,g,x){const k=r.c[i+1],h=k?.h;if(!h)return null;const[lo,hi]=g.split('-').map(Number);let t=0,y=0,bas=0,haut=0;
+ for(const[c,n]of Object.entries(h)){t+=n;if(+c<lo)bas+=n;else if(+c>hi)haut+=n;else y+=n}if(t<180)return null;
+ let H=0,T=0;for(const o of rides){if(o===r||o.indoor||o.start>r.start||o.start<r.start-90*86400)continue;const q=o.c?.[i+1];if(q?.ht){H+=q.hr;T+=q.ht}}
+ const fc=k.ht?k.hr/k.ht:999,usuel=T>=600?H/T:0,p=y/t,hard=x&&(x.e>=8||x.d===2),dur=x&&x.e>=7;
+ const econome=fc<=150&&(!usuel||fc<=usuel+2),pc=v=>fr(v*100)+' %';
+ if(hard)return{step:-1,motif:'effort très dur'};
+ if(p>=.6)return{step:econome&&!dur?1:0,motif:`${pc(p)} dans la cible, cardio préservé`};
+ if(bas/t>.5)return{step:-1,motif:`${pc(bas/t)} sous la cible`};
+ if(haut/t>.5&&econome&&!dur)return{step:1,motif:`${pc(haut/t)} au-dessus avec un cardio préservé, ${fr(fc)} bpm`};
+ return{step:0,motif:''}}
+/* une fois : annule les baisses faites alors que tu pédalais au-dessus de la cible */
+function corrigerCibles(){if(plan.corrCad||!rides.length||!plan.delta)return;plan.corrCad=1;
+ for(const a of plan.adapt||[]){const s=plan.seances?.[a.d],r=rides.find(o=>!o.indoor&&o.ct&&jour(o)===a.d);if(!s||!r)continue;const x=(plan.ressenti||{})[a.d],notes=[];
+  a.delta.forEach((v,i)=>{if(+v>=0||!s.cad[i])return;const n=pasCadence(r,i,s.cad[i],x);if(!n||n.step<0)return;
+   const cur=plan.delta[i]||0,neuf=Math.max(-6,Math.min(6,cur-v+n.step));a.delta[i]=neuf-cur+ +v;plan.delta[i]=neuf;
+   a.why=a.why.split(', ').filter(t=>!t.startsWith(CL[i+1]+' −1')).join(', ');notes.push(`${CL[i+1]} : baisse annulée${n.step>0?' et cible +1':''}`)});
+  if(notes.length)a.why=[a.why,...notes].filter(Boolean).join(', ')}
+ savePlan()}
 function adapt(){
  plan.seances??={};plan.evalue??={};plan.delta??=[0,0,0,0,0,0,0];plan.vol??=1;plan.adapt??=[];let changed=false;
  for(const r of rides){const d=jour(r),s=plan.seances[d],x=(plan.ressenti||{})[d];
   if(!s||r.indoor||!r.ct||plan.evalue[d]||(!x&&Date.now()/1000-r.start<2*86400))continue;
   plan.evalue[d]=1;changed=true;
   const hard=x&&(x.e>=8||x.d===2),easy=x&&x.e<=6&&x.d===0,delta=[0,0,0,0,0,0,0],why=[];
-  s.cad.forEach((g,i)=>{const h=r.c[i+1]?.h;if(!h)return;const[lo,hi]=g.split('-').map(Number);let t=0,y=0;for(const[c,n]of Object.entries(h)){t+=n;if(c>=lo&&c<=hi)y+=n}
-   if(t<180)return;const p=y/t,cardio=r.c[i+1].ht?r.c[i+1].hr/r.c[i+1].ht:999;
-   const step=hard||p<.3?-1:p>=.6&&cardio<=150&&!(x&&x.e>=7)?1:0,cur=plan.delta[i]||0;
-   if(step&&Math.abs(cur+step)<=6){delta[i]=step;why.push(`${CL[i+1]} ${step>0?'+1':'−1'} (${fr(p*100)} % dans la cible)`)}});
+  s.cad.forEach((g,i)=>{const v=pasCadence(r,i,g,x);if(!v)return;const step=v.step,cur=plan.delta[i]||0;
+   if(step&&Math.abs(cur+step)<=6){delta[i]=step;why.push(`${CL[i+1]} ${step>0?'+1':'−1'} (${v.motif})`)}});
   let vol=0;if(hard)vol=-.05;else if(easy&&r.dist/1000>=s.km[0]*.9)vol=.03;
   vol=Math.round((Math.min(1.2,Math.max(.8,plan.vol+vol))-plan.vol)*100)/100;
   if(vol)why.push(`volume ${vol>0?'+':''}${fr(vol*100)} %`);
@@ -2178,4 +2195,5 @@ document.addEventListener('visibilitychange',()=>{if(RF&&!RF.fini){if(document.h
 {const pose=()=>{const c=$('coach');if(!c||!c.firstElementChild||$('rf-carte'))return;c.insertAdjacentHTML('beforeend',`<div id="rf-carte" class="vs"><h2>Renforcement</h2>${rfCarte()}</div>`)};
  new MutationObserver(pose).observe($('coach'),{childList:true});coach();pose()}
 </script>
+<script>corrigerCibles();coach();render()</script>
 </body></html>

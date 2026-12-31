@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 90</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 91</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -308,7 +308,7 @@ const EX=[
 const DRAW={Plank:'M30 51L70 60L108 72M30 51V72H18',Side_Bridge:'M32 50L75 62L108 72M32 50V72H20',Butt_Lift_Bridge:'M24 70L55 50L82 46L92 72',Bodyweight_Squat:'M48 36L42 54L68 56L60 72M46 42L76 40','':'M38 45H78L80 72H94M38 45L8 36M78 45L114 40M42 45L40 72'};
 const dessin=id=>`<svg viewBox="0 0 120 80" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><circle cx="${{Plank:21,Side_Bridge:24,Butt_Lift_Bridge:14,Bodyweight_Squat:52,'':31}[id]}" cy="${{Plank:47,Side_Bridge:43,Butt_Lift_Bridge:66,Bodyweight_Squat:27,'':34}[id]}" r="7"/><path d="${DRAW[id]}"/></svg>`;
 const photo=(id,n)=>`<figure><img loading="lazy" alt="${n?'Position 2':'Position 1'}" src="https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${id}/${n}.jpg" onerror="this.parentNode.innerHTML=dessin('${id}')"></figure>`;
-const renfo=(s,l)=>`<details><summary><b>${l}</b> : Renforcement, 20 min</summary>${EX.map(([n,id,dose,depart,pas,resp,err,facile])=>`<article><h3>${n}</h3><span class="chip">${dose}, repos 45 s</span><div class="ph">${id?photo(id,0)+photo(id,1):dessin(id)}</div><p><b>Départ.</b> ${depart}</p><ol>${pas.map(p=>`<li>${p}</li>`).join('')}</ol><p><b>Respiration.</b> ${resp}<br><b>À éviter.</b> ${err}<br><b>Plus facile.</b> ${facile}</p></article>`).join('')}<p>Arrête en cas de douleur, de vertige ou d’essoufflement anormal.</p></details>`;
+const renfo=(s,l)=>`<details><summary><b>${l}</b> : Renforcement guidé</summary>${rfCarte()}</details>`;
 const gpxStart={};
 async function meteo(k,h){
  const at=gpxStart[k]||[49.146,.226];
@@ -519,7 +519,7 @@ function hero(){const list=sessions();if(!list)return'';const s=list[0],k=kind(s
  const title=s.renfo?'Renforcement':s.done?'Bravo, c’est fait':s.rest?s.rest:s.name,old=localStorage.getItem('cyclocoach_save');
  const warn=!old||Date.now()-old>7*DAY?'<p class="card2">💾 Pense à sauvegarder : onglet Réglages, « Sauvegarder ».</p>':'';
  return`<div class="vs"><div class="hero" style="background:linear-gradient(135deg,${col},#10241c)"><small>AUJOURD’HUI</small><div class="big">${ic} ${title}</div>
- ${s.km?`<div class="tiles"><span><b>${s.km[0]}-${s.km[1]}</b>km</span><span><b>${s.up[0]}-${s.up[1]}</b>m D+</span></div><p id="h-met"></p>`:`<p>${s.done?s.rest:s.renfo?'20 minutes, détail plus bas.':'La récupération fait partie de l’entraînement.'}</p>`}</div>
+ ${s.km?`<div class="tiles"><span><b>${s.km[0]}-${s.km[1]}</b>km</span><span><b>${s.up[0]}-${s.up[1]}</b>m D+</span></div><p id="h-met"></p>`:`<p>${s.done?s.rest:s.renfo?'Séance guidée, à lancer dans la carte Renforcement plus bas.':'La récupération fait partie de l’entraînement.'}</p>`}</div>
  <div class="week">${list.slice(0,7).map((x,n)=>{const[i,c]=TYPE[kind(x)]||TYPE.rest;return`<button data-go="${n}" style="border-color:${c}">${x.d.toLocaleDateString('fr-FR',{weekday:'short'})}<b>${i}</b>${x.d.getDate()}</button>`}).join('')}</div>${warn}</div>`}
 async function heroMeteo(){const s=sessions()?.[0],el=$('h-met');if(!s?.km||!el)return;
  const h=String(Math.min(18,Math.max(9,new Date().getHours()+1))).padStart(2,'0')+':00';
@@ -2077,5 +2077,105 @@ function alerteCardio(hr,now,texte){
  if(!fort&&now-R.hrSur<60000)return;
  if(now-(R.hrSaid||0)<(fort?30000:180000))return;
  R.hrSaid=now;parle(texte)}
+</script>
+<style>
+#rf{position:fixed;inset:0;z-index:5000;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;text-align:center;overflow:auto;padding:8px}
+#rf h2{margin:4px 0;font-size:1.6rem}#rf p{margin:4px 0}
+#rf .v{width:100%;max-width:720px;border:8px solid #bbb;border-radius:12px;box-sizing:border-box}#rf video{display:block;width:100%}
+#rf.droit .v{border-color:#1565c0}#rf.gauche .v{border-color:#e65100}#rf.gauche video{transform:scaleX(-1)}
+#rf .cote{font-size:1.8rem;font-weight:800;min-height:1.3em}#rf.droit .cote{color:#1565c0}#rf.gauche .cote{color:#e65100}
+#rf .n{font-size:22vmin;font-weight:800;line-height:1.05}#rf .ph{font-size:1.4rem;font-weight:700;display:block}
+#rf .b{display:flex;gap:8px;width:100%;max-width:720px;margin-top:auto}#rf .b button{flex:1;padding:18px;font-size:1.2rem}
+@media(orientation:landscape){#rf .v{max-width:60vh}#rf .n{font-size:16vmin}}
+</style>
+<script>
+/* Renforcement guidé : un appui sur Lancer, tout s'enchaîne. Vidéos CC0 dans vendor/renfo */
+const RFX={
+ planche:{n:'Planche bras tendus',v:'planche',s:30,dire:'Mains sous les épaules, corps bien aligné. Serre le ventre et les fessiers.'},
+ cote:{n:'Planche latérale',v:'cote',s:20,deux:1,dire:'Coude sous l’épaule, monte les hanches et tiens.'},
+ pont:{n:'Pont fessier',v:'pont',r:12,t:3.5,dire:'Pousse dans les talons, monte les hanches, redescends lentement.'},
+ pontTenu:{n:'Pont fessier tenu',v:'pont-tenu',s:30,dire:'Monte les hanches et tiens, sans cambrer.'},
+ squat:{n:'Squat',v:'squat',r:10,t:4,dire:'Recule les fesses, talons au sol, dos droit.'},
+ squatPause:{n:'Squat lent',v:'squat',r:8,t:6,dire:'Descends lentement, marque un temps en bas, puis remonte.'},
+ chien:{n:'Chien d’arrêt',v:'chien',r:16,t:3.5,alt:1,note:'La vidéo montre la jambe : tends aussi le bras opposé.',dire:'Tends la jambe et le bras opposé, sans tourner le bassin. La vidéo ne montre que la jambe.'},
+ deadbug:{n:'Dead bug',v:'deadbug',r:12,t:4.5,alt:1,dire:'Bas du dos collé au sol. Tends un bras et la jambe opposée, puis change.'},
+ fente:{n:'Fente croisée',v:'fente',r:8,t:4.5,deux:1,dire:'Passe la jambe derrière et descends sans douleur.'},
+ pompes:{n:'Pompes',v:'pompes',r:8,t:4,dire:'Pose les genoux au sol si besoin. Corps gainé.'},
+ superman:{n:'Superman',v:'superman',r:8,t:4.5,dire:'Allongé sur le ventre, décolle doucement le buste et les jambes.'},
+ hanche:{n:'Ouverture de hanche',v:'hanche',r:8,t:5,deux:1,dire:'À quatre pattes, fais un cercle avec le genou, bassin stable.'}};
+const RFS={A:['planche','cote','pont','squat','chien'],B:['deadbug','fente','pompes','superman','cote'],C:['planche','pontTenu','squatPause','hanche','deadbug']};
+const rfSuivante=()=>({A:'B',B:'C',C:'A'})[plan.renfoS]||'A';
+function rfEtapes(k){const l=[],x=RFS[k];
+ x.forEach((id,i)=>{const e=RFX[id];
+  l.push({type:'pose',e,d:15,cote:e.deux?'droit':'',serie:1});
+  for(let s=1;s<=3;s++){
+   for(const c of e.deux?['droit','gauche']:['']){
+    if(c==='gauche')l.push({type:'change',e,d:8,cote:c,serie:s});
+    l.push({type:'effort',e,cote:c,serie:s,d:e.s||e.r*e.t})}
+   if(s<3)l.push({type:'repos',e,d:45,cote:e.deux?'droit':'',serie:s+1})}
+  if(i<x.length-1)l.push({type:'repos',e:RFX[x[i+1]],d:45,cote:RFX[x[i+1]].deux?'droit':'',serie:1})});
+ return l}
+const rfMinutes=k=>Math.round(rfEtapes(k).reduce((t,p)=>t+p.d,0)/60);
+function rfDire(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';speechSynthesis.speak(u)}catch(x){}}
+let RF=null;
+const rfUrls={};
+async function rfVideo(v){if(!rfUrls[v]){const r=await fetch(`vendor/renfo/${v}.mp4`);rfUrls[v]=URL.createObjectURL(await r.blob())}return rfUrls[v]}
+function rfLancer(k){
+ if(RF)return;
+ const d=document.createElement('div');d.id='rf';
+ d.innerHTML=`<h2 class="t"></h2><p class="s"></p><div class="cote"></div><div class="v"><video muted loop playsinline></video></div><p class="note"></p><span class="ph"></span><div class="n"></div><p class="suite"></p><div class="b"><button class="pa">Pause</button><button class="st">Arrêter</button></div>`;
+ document.body.append(d);
+ RF={k,d,l:rfEtapes(k),i:-1,t:0,der:performance.now(),pause:false,dit:-1,v:d.querySelector('video')};
+ d.querySelector('.pa').onclick=()=>rfPause(!RF.pause);
+ d.querySelector('.st').onclick=()=>{if(RF.fini||confirm('Arrêter la séance ?'))rfFermer()};
+ navigator.wakeLock?.request('screen').then(w=>{if(RF)RF.wl=w}).catch(()=>{});
+ rfSuite();RF.h=setInterval(rfBattre,200)}
+function rfPause(p){if(!RF||RF.fini)return;RF.pause=p;RF.der=performance.now();RF.d.querySelector('.pa').textContent=p?'Reprendre':'Pause';
+ if(p){RF.v.pause();rfDire('Pause')}else{RF.v.play().catch(()=>{});rfDire('On reprend')}}
+function rfSuite(){
+ const p=RF.l[++RF.i];if(!p)return rfFin();
+ RF.t=0;RF.dit=-1;const e=p.e,d=RF.d,q=s=>d.querySelector(s);
+ d.className=p.cote;
+ q('.t').textContent=e.n;q('.s').textContent=`Série ${p.serie} sur 3 · exercice ${RFS[RF.k].findIndex(x=>RFX[x]===e)+1} sur 5`;
+ q('.cote').textContent=p.cote?`CÔTÉ ${p.cote.toUpperCase()}`:'';
+ q('.note').textContent=e.note||'';
+ q('.ph').textContent={pose:'Place-toi',repos:'Repos',change:'Change de côté',effort:e.s?'Tiens':'Répétitions'}[p.type];
+ const n=RF.l[RF.i+1];q('.suite').textContent=p.type==='effort'&&n?`Ensuite : ${n.type==='repos'?'repos':n.type==='change'?'autre côté':n.e.n}`:'';
+ const v=RF.v,num=RF.i;
+ rfVideo(e.v).then(u=>{if(!RF||RF.i!==num)return;if(v.dataset.u!==u){v.src=u;v.dataset.u=u}
+  const regler=()=>{v.playbackRate=p.type==='effort'&&e.t&&v.duration?Math.min(2,Math.max(.5,v.duration/e.t)):1;v.currentTime=0;if(!RF?.pause)v.play().catch(()=>{})};
+  v.readyState?regler():v.onloadedmetadata=regler}).catch(()=>{q('.note').textContent='Vidéo indisponible : suis la voix.'});
+ const cote=p.cote?`, côté ${p.cote}`:'';
+ if(p.type==='pose')rfDire(`${RF.i?'':'C’est parti. '}${e.n}${cote}. ${e.dire} Place-toi.`);
+ if(p.type==='repos')rfDire(n&&n.type==='pose'?`Très bien. Repos. Exercice suivant : ${e.n}.`:'Repos, quarante-cinq secondes. Respire.');
+ if(p.type==='change')rfDire('Change de côté. Côté gauche.')}
+function rfBattre(){
+ if(!RF||RF.fini)return;const now=performance.now(),dt=(now-RF.der)/1000;RF.der=now;if(RF.pause)return;
+ RF.t+=Math.min(dt,1);const p=RF.l[RF.i],e=p.e,reste=Math.ceil(p.d-RF.t),q=s=>RF.d.querySelector(s);
+ if(p.type==='effort'&&!e.s){
+  const r=Math.min(e.r,Math.floor(RF.t/e.t)+1);q('.n').textContent=`${r} / ${e.r}`;
+  if(e.alt){RF.d.className=r%2?'droit':'gauche';q('.cote').textContent=r%2?'PREMIÈRE DIAGONALE':'AUTRE DIAGONALE'}
+  if(r!==RF.dit&&RF.t<p.d){RF.dit=r;rfDire(r===1?`C’est parti. Un`:r===Math.ceil(e.r/2)+1?`${r}. C’est bien, continue`:r===e.r?`${r}. Dernière`:`${r}`)}
+ }else{
+  q('.n').textContent=reste>0?reste:0;
+  if(reste!==RF.dit){RF.dit=reste;
+   if(p.type==='effort'){if(reste===Math.round(p.d))rfDire('Tiens');else if(reste===Math.round(p.d/2))rfDire(`C’est bien. Encore ${reste} secondes, respire`);else if(reste>0&&reste<=5)rfDire(`${reste}`)}
+   else if(p.type!=='change'&&reste===15&&p.type==='repos')rfDire(`Encore quinze secondes. ${p.cote?'Côté droit. ':''}Prépare-toi.`);
+   else if(reste>0&&reste<=3)rfDire(`${reste}`)}
+ }
+ if(RF.t>=p.d)rfSuite()}
+function rfFin(){
+ RF.fini=true;clearInterval(RF.h);RF.v.pause();
+ (plan.renfo??={})[iso(new Date())]=1;plan.renfoS=RF.k;savePlan();
+ const q=s=>RF.d.querySelector(s);RF.d.className='';q('.t').textContent='Séance terminée';q('.s').textContent=`Bravo, séance ${RF.k} faite. La prochaine sera la séance ${rfSuivante()}.`;
+ for(const s of ['.cote','.note','.ph','.n','.suite'])q(s).textContent='';q('.v').hidden=true;q('.pa').hidden=true;q('.st').textContent='Fermer';
+ rfDire('Bravo. Séance terminée. Bien joué.')}
+function rfFermer(){clearInterval(RF.h);try{speechSynthesis.cancel()}catch(x){}RF.wl?.release?.().catch(()=>{});RF.d.remove();RF=null;coach()}
+function rfCarte(){const k=rfSuivante();return `<p><b>Séance ${k} proposée</b> (${rfMinutes(k)} min) : ${RFS[k].map(x=>RFX[x].n).join(', ')}.</p><button type="button" data-rf="${k}" style="width:100%">▶ Lancer la séance</button><p class="m">Autre choix : ${Object.keys(RFS).filter(x=>x!==k).map(x=>`<button type="button" data-rf="${x}">Séance ${x}</button>`).join(' ')}</p>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-rf]');if(b){e.preventDefault();rfLancer(b.dataset.rf)}});
+document.addEventListener('visibilitychange',()=>{if(RF&&!RF.fini){if(document.hidden)rfPause(true);else navigator.wakeLock?.request('screen').then(w=>{if(RF)RF.wl=w}).catch(()=>{})}});
+/* le renforcement reste accessible tous les jours dans l'onglet Séance */
+{const pose=()=>{const c=$('coach');if(!c||!c.firstElementChild||$('rf-carte'))return;c.insertAdjacentHTML('beforeend',`<div id="rf-carte" class="vs"><h2>Renforcement</h2>${rfCarte()}</div>`)};
+ new MutationObserver(pose).observe($('coach'),{childList:true});pose()}
 </script>
 </body></html>

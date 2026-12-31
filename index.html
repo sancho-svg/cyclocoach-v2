@@ -72,7 +72,7 @@ body:not([data-v=s]) header{padding:10px 16px}body:not([data-v=s]) header p,body
 .nom,.village{white-space:nowrap;color:#1b2b23;text-shadow:0 0 3px #fff,0 0 3px #fff;font-weight:600}.nom{font-size:12px}.village{font-size:16px;font-weight:800}
 </style><style>html{background:#00111a}</style></head><body><main>
 <header><h1>CycloCoach</h1><p>Chaque côte compte.</p></header>
-<nav id="tabs"><button data-v="s">🚴<span>Séance</span></button><button data-v="p">🗓️<span>Planning</span></button><button data-v="g">📈<span>Progression</span></button><button data-v="r">⚙️<span>Réglages</span></button></nav>
+<nav id="tabs"><button data-v="s">🚴<span>Séance</span></button><button data-v="p">🗓️<span>Planning</span></button><button data-v="g">📈<span>Progression</span></button><button data-v="f">👤<span>Ma fiche</span></button><button data-v="r">⚙️<span>Réglages</span></button></nav>
 <div class="row">
 <label class="btn p">Importer des FIT<input id="fit" type="file" multiple></label>
 <button id="save" hidden>Sauvegarder</button>
@@ -82,6 +82,7 @@ body:not([data-v=s]) header{padding:10px 16px}body:not([data-v=s]) header p,body
 <div id="bilan"><div class="row" id="per"></div>
 <div id="out"></div></div>
 <div id="coach"></div>
+<div id="fiche"></div>
 </main>
 <div id="ride" hidden></div><script>
 const VAR={climb:[['répétitions de côtes','Après 20 min d’échauffement, monte 5 fois une côte de 2 à 4 min à 5-8 %, récupère en redescendant.'],['côtes en continu','Enchaîne les côtes du parcours à intensité régulière, sans te mettre dans le rouge.'],['vélocité en côte','Sur des pentes de 3 à 6 %, petit braquet et cadence haute de la cible, 4 fois 3 min.']],
@@ -293,7 +294,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 104</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 105</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -634,7 +635,7 @@ const coach9=coach;
 coach=()=>{coach9();const c=$('coach'),b=$('bilanS'),h=c.querySelector('.hero')?.parentElement;if(b&&h)h.after(b);
  [...c.querySelectorAll(':scope>[data-t]')].forEach((e,i)=>e.id='j'+i)};
 $('coach').addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(!t)return;view('p');const el=$('j'+t.dataset.go);if(!el)return;if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView({behavior:'smooth'})});
-$('fit').addEventListener('change',()=>setTimeout(()=>{const t=$('msg').textContent;if(/^(1 importée\(s\), 0|0 importée\(s\), 1) mise/.test(t)&&!t.includes('Refusés')){view('s');$('bilanS')?.scrollIntoView()}},1500));
+$('fit').addEventListener('change',()=>setTimeout(()=>{const t=$('msg').textContent;if(/^(1 importée\(s\), 0|0 importée\(s\), 1) mise/.test(t)&&!t.includes('Refusés')){const n=rides.at(-1);n&&plan.ficheVue!==String(n.start)?ouvrirFiche():(view('s'),$('bilanS')?.scrollIntoView())}},1500));
 let ROUTES={},choisi=null;
 try{ROUTES=JSON.parse(localStorage.getItem('cyclocoach_routes'))||{};const o=JSON.parse(localStorage.getItem('cyclocoach_route'));if(o?.key&&!ROUTES[o.key])ROUTES[o.key]=o}catch(e){}
 const gardeRoutes=()=>{const hier=iso(new Date(Date.now()-DAY));for(const k in ROUTES)if(k<hier)delete ROUTES[k];
@@ -1174,7 +1175,9 @@ function montees(rec){
   const L=P[haut].d-P[s].d,G=alt[haut]-alt[s];if(L<400||G<20||G/L<.03)return;
   let t=0,h=0,ht=0,c=0,ct=0;for(let j=s+1;j<=haut;j++){const q=P[j],dt=q.t-P[j-1].t;if(!(dt>0&&dt<=10)||(q.d-P[j-1].d)/dt<=.8)continue;t+=dt;if(q.h){h+=q.h*dt;ht+=dt}if(q.c>0){c+=q.c*dt;ct+=dt}}
   if(t<60)return;const r5=x=>+x.toFixed(5);
-  out.push({a:[r5(P[s].la),r5(P[s].lo)],b:[r5(P[haut].la),r5(P[haut].lo)],l:Math.round(L),g:Math.round(G),t:Math.round(t),h:ht?Math.round(h/ht):0,c:ct?Math.round(c/ct):0})};
+  /* r : battements perdus dans la minute qui suit le sommet, si le cœur était assez haut */
+  let r;const u=P.findIndex((q,j)=>j>haut&&q.t>=P[haut].t+60);if(u>0&&P[u].t<=P[haut].t+70&&P[haut].h>=.8*seuil()&&P[u].h)r=P[haut].h-P[u].h;
+  out.push({...(r>0?{r}:{}),a:[r5(P[s].la),r5(P[s].lo)],b:[r5(P[haut].la),r5(P[haut].lo)],l:Math.round(L),g:Math.round(G),t:Math.round(t),h:ht?Math.round(h/ht):0,c:ct?Math.round(c/ct):0})};
  for(let i=1;i<P.length;i++){
   if(alt[i]>alt[haut])haut=i;
   if(alt[haut]-alt[i]>10||P[i].d-P[haut].d>300){garder();bas=haut=i}
@@ -1410,7 +1413,7 @@ $('coach').addEventListener('click',e=>{const k=e.target.closest('[data-renfo]')
 <script>
 /* v61 : les fichiers FIT restent dans le téléphone ; une nouveauté d'analyse les relit toute seule.
    AN = version de l'analyse : à augmenter quand le résumé d'une sortie gagne une information. */
-const AN=2;let gardes=new Set(),gardeEtat='';
+const AN=3;let gardes=new Set(),gardeEtat='';
 const analyse61=analyse;analyse=(fit,name)=>{const r=analyse61(fit,name);r.an=AN;return r};
 const cleFit=t=>'fit:'+Math.round(t);
 async function inventaire(){try{gardes=new Set((await dbDo('readonly',s=>s.getAllKeys())).filter(k=>String(k).startsWith('fit:')))}catch(e){}}
@@ -1497,89 +1500,6 @@ $('coach').addEventListener('click',e=>{const k=e.target.dataset?.remettre;if(!k
  const[r]=retires.splice(i,1);r.gardee=1;const j=rides.findIndex(x=>Math.abs(x.start-r.start)<60);if(j<0)rides.push(r);rides.sort((a,b)=>a.start-b.start);store();
  try{localStorage.setItem('cyclocoach_doublons',JSON.stringify(retires))}catch(x){}render();view('r')});
 $('rest').addEventListener('change',()=>setTimeout(()=>annoncer(dedoublonner()),1500));
-</script>
-<script>
-/* v67 : le commentateur raconte le déroulé réel de la sortie, lu dans son fichier : départ, communes, côtes, vitesse, cœur, pauses, fin. */
-let choisie=0;
-const racontables=()=>rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).sort((a,b)=>a.start-b.start);
-const sortieRacontee=()=>racontables().find(r=>r.start===choisie)||racontables().at(-1);
-async function points(r){try{const v=await dbDo('readonly',s=>s.get(cleFit(r.start)));if(!v)return[];
- return parseFit(v.b.slice(0)).rec.filter(q=>q[5]!==undefined&&q[253]!==undefined).map(q=>({t:q[253],d:q[5]/100,a:(q[78]??q[2])===undefined?null:(q[78]??q[2])/5-500,h:q[3]>0&&q[3]<250?q[3]:0,c:q[4]<250?q[4]:0,temp:q[13]<60?q[13]:null,
-  la:q[0]===undefined||Math.abs(q[0]|0)>=2147483647?null:(q[0]|0)*180/2147483648,lo:q[1]===undefined?null:(q[1]|0)*180/2147483648}))}catch(e){return[]}}
-async function villes(r){const out=[];if(!r.tr?.length)return out;try{for(const c of new Set(Object.keys(CONQ.n).map(c=>c.slice(0,2)))){const l=await dbDo('readonly',s=>s.get('geo:'+c));if(l)GEO[c]=l}}catch(e){}
- const n=r.tr.length/2;for(let i=0;i<n;i++){const c=commune(r.tr[2*i]/1e4,r.tr[2*i+1]/1e4);if(c&&out.at(-1)?.code!==c.code)out.push({code:c.code,nom:c.nom,u:i/n})}return out}
-async function recit(r){
- const P=await points(r),graine=Math.floor(r.start/60);let k=0;const un=(...l)=>l[(graine+k++*7)%l.length];
- const km=r.dist/1000,tot=P.length?P.at(-1).d:r.dist,U=d=>Math.max(0,Math.min(1,d/tot)),vmoy=km/(r.time/3600);
- const d=new Date(r.start*1000),h=d.getHours(),moment=h<12?'matin':h<18?'après-midi':'soir',jour=d.toLocaleDateString('fr-FR',{day:'numeric',month:'long'}),quand=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}),noel=d.getMonth()===11&&d.getDate()===25;
- const avant=racontables().filter(x=>x.start<r.start),mois=avant.filter(x=>x.start>r.start-30*86400),trois=avant.filter(x=>x.start>r.start-90*86400),moy=g=>trois.length?sum(trois,g)/trois.length:0;
- const temps=s=>{s=Math.round(s);return s>=3600?`${Math.floor(s/3600)} heure${s>=7200?'s':''} ${Math.floor(s%3600/60)||''}`.trim():s>=60?`${Math.floor(s/60)} minute${s>=120?'s':''} ${s%60||''}`.trim():s+' secondes'};
- const E=[],ev=(u,prio,o)=>E.push({u,prio,...o});
- /* m = secondes réellement roulées (les arrêts ne comptent pas) */
- let m_=0;for(let i=0;i<P.length;i++){if(i){const dt=P[i].t-P[i-1].t;if(dt>0&&dt<=10&&(P[i].d-P[i-1].d)/dt>.8)m_+=dt}P[i].m=m_}
- /* le temps passé à rouler jusqu'à la distance d, et la distance à l'instant donné */
- const temp=P.map(q=>q.temp).filter(x=>x!=null),froid=temp.length?sum(temp,x=>x)/temp.length:null;
- /* départ */
- if(P.length>30){const q=P.find(q=>q.d>=3000);if(q){const v=q.d/(q.m||1)*3.6;
-   ev(U(1500),3,{p:v>vmoy*1.08?[[un('Et ça part fort !','Quel départ !','Il ne traîne pas au départ !'),1.25,1.35],[`${fr(v,1)} kilomètres à l’heure sur les trois premiers kilomètres. Attention à ne pas tout donner trop tôt.`,1.1,1.05]]
-    :v<vmoy*.9?[[un('Départ tout en douceur.','Il prend son temps pour se mettre en route.','Pas de précipitation au départ.'),.95,.95],[`Les jambes chauffent : ${fr(v,1)} à l’heure sur les trois premiers kilomètres. Sage décision.`,1,1]]
-    :[[un('Il a trouvé son rythme d’entrée.','Départ régulier, bien installé sur la selle.','Ça roule, proprement, dès le départ.'),1.05,1.05],[`${fr(v,1)} kilomètres à l’heure sur les trois premiers kilomètres.`,1.05,1]]})}}
- /* communes traversées, les nouvelles d'abord */
- const V=await villes(r),deja=new Set(),neuves=V.filter(c=>CONQ.n[c.code]?.[1]===r.start);
- for(const c of V){if(deja.has(c.code)||c.u<.06||c.u>.9)continue;deja.add(c.code);const neuve=neuves.some(n=>n.code===c.code);
-  if(neuve)ev(c.u,7,{amb:'cloches',arche:[`NOUVELLE CONQUÊTE · ${c.nom.toUpperCase()}`,'jaune'],p:[[un('Territoire inconnu !','Du jamais vu !','Il explore !'),1.2,1.35],[`Pour la première fois, le voici à ${c.nom} !`,1.15,1.2]]})}
- const milieu=V.filter(c=>c.u>.25&&c.u<.75&&!neuves.some(n=>n.code===c.code));if(milieu.length){const c=milieu[graine%milieu.length];
-  ev(c.u,2,{arche:[c.nom.toUpperCase(),'noir'],p:[[un(`La course traverse ${c.nom}.`,`Nous voici à ${c.nom} !`,`Le public de ${c.nom} est au bord de la route.`),1.1,1.1]]})}
- /* les côtes de la sortie, à leur place, comparées aux passages précédents */
- const loin=(a,b)=>metres([a[0]*RAD,(a[1]>180?a[1]-360:a[1])*RAD],[b[0]*RAD,(b[1]>180?b[1]-360:b[1])*RAD]),C=[];
- const cotes=[...(r.cl||[])].filter(c=>c.l>=400&&c.t>0).sort((a,b)=>b.g-a.g).slice(0,3);
- for(const[rang,c]of cotes.entries()){let best=null,bd=1e9;for(const q of P){if(q.la==null)continue;const x=loin(c.a,[q.la,q.lo]);if(x<bd){bd=x;best=q}}
-  const u0=best&&bd<150?U(best.d):.3+rang*.2,u1=Math.min(.97,u0+c.l/tot);C.push([u0,u1]);
-  const pct=c.g/c.l*100,anciens=avant.flatMap(x=>(x.cl||[]).filter(m=>loin(m.a,c.a)<=100&&loin(m.b,c.b)<=100).map(m=>({...m,start:x.start}))),dernier=anciens.at(-1),record=anciens.length&&c.t<Math.min(...anciens.map(m=>m.t)),lg=c.l<1000?`${c.l} mètres`:`${fr(c.l/1000,1)} kilomètres`;
-  const verdict=record?`Record ! ${temps(c.t)}, il n’a jamais monté ici aussi vite !`:dernier&&c.t<dernier.t?`${temps(c.t)} : ${temps(dernier.t-c.t)} de mieux que la dernière fois, le ${dj(dernier.start)} !`:dernier?`${temps(c.t)} cette fois, ${temps(c.t-dernier.t)} de plus que la dernière fois, le ${dj(dernier.start)}. Chaque jour a ses jambes.`:`Il bascule en ${temps(c.t)}.`;
-  ev((u0+u1)/2,rang?5:9,{amb:'foule',arche:[rang?`CÔTE · ${fr(pct)} %`:`CÔTE DU JOUR · ${fr(c.l/1000,1)} KM À ${fr(pct)} %`,'noir'],
-   carte:['⛰️ '+(rang?'Côte':'La côte du jour'),`${fr(c.l/1000,1)} km à ${fr(pct)} % en ${Math.floor(c.t/60)} min ${String(c.t%60).padStart(2,'0')}${c.h?`, cœur à ${c.h}`:''}.`],
-   p:[[rang?un('Une nouvelle bosse !','La route se redresse encore !','Et ça remonte !'):un('Attention, attention, voici le juge de paix !','Et voici la difficulté du jour !','La montagne du jour se dresse devant lui !'),.9,.9],[`${lg} à ${fr(pct)} pour cent${c.c?`, à ${c.c} tours de jambes par minute`:''}.`,1.1,1.05],
-    ...(rang?[]:[[pct>=6?'C’est raide ! Il serre les dents !':'Il s’accroche, allez, allez !',1.4,1.45]]),[verdict,1.2,record?1.55:1.3]]})}
- /* pointe de vitesse : le meilleur passage de 500 mètres */
- let vmax=0,dmax=0;for(let i=0,j=0;i<P.length;i++){while(j<P.length-1&&P[j].d-P[i].d<500)j++;const dt=P[j].t-P[i].t,dd=P[j].d-P[i].d;if(dt>0&&dd>=500&&dd<600){const v=dd/dt*3.6;if(v>vmax&&v<80){vmax=v;dmax=P[i].d}}}
- if(vmax>Math.max(33,vmoy*1.35))ev(U(dmax),6,{amb:'klaxon',p:[[un('Oh, ça descend vite !','Il file comme une flèche !','Accrochez-vous !'),1.35,1.4],[`${fr(vmax)} kilomètres à l’heure ! La prudence reste de mise.`,1.2,1.2]]});
- /* le cœur : son plus haut, sur trente secondes */
- let hmax=0,dh=0;for(let i=30;i<P.length;i+=5){const w=P.slice(i-30,i).filter(q=>q.h);if(w.length<20)continue;const m=sum(w,q=>q.h)/w.length;if(m>hmax){hmax=m;dh=P[i].d}}
- hmax=Math.round(hmax);if(hmax>=150)ev(U(dh),6,{carte:['❤️ Le cœur',`Pointe à ${hmax} bpm au kilomètre ${fr(dh/1000)}.`,1],p:[[`Kilomètre ${fr(dh/1000)} : le cœur monte à ${hmax} battements !`,1.15,1.15],[un('Il faut l’écouter, Laurent.','On se calme et on respire.','Pas besoin d’aller plus haut.'),.95,.9]]});
- /* pauses */
- const pauses=[];for(let i=1,j=0;i<P.length;i++){if(P[i].d-P[j].d>30){const s=P[i-1].t-P[j].t;if(s>=120)pauses.push([P[j].d,s]);j=i}else if(P[i].t-P[i-1].t>=120){pauses.push([P[i-1].d,P[i].t-P[i-1].t]);j=i}}
- const pz=pauses.sort((a,b)=>b[1]-a[1])[0];if(pz&&pz[1]<7200&&U(pz[0])>.05&&U(pz[0])<.95)ev(U(pz[0]),4,{p:[[un('Tiens, il s’arrête !','Pause !','Pied à terre !'),.9,1.1],[`${temps(pz[1])} d’arrêt au kilomètre ${fr(pz[0]/1000)}. ${un('Ravitaillement, photo, ou les deux ?','Le paysage, sans doute.','Le temps de souffler.')}`,1,1]]});
- /* deux moitiés */
- if(P.length>60){const m=P.find(q=>q.d>=tot/2),v1=m.d/(m.m||1),v2=(tot-m.d)/(P.at(-1).m-m.m||1),e=(v2/v1-1)*100;
-  if(e>4)ev(.62,4,{carte:['🚀 Deuxième moitié',`Plus rapide de ${fr(e)} % que la première.`],p:(m.a??0)-(P.at(-1).a??0)>30?[['La deuxième moitié va plus vite.',1.15,1.2],['La descente y est pour beaucoup, mais il en profite bien !',1.2,1.25]]:[['Et il accélère dans la deuxième moitié !',1.25,1.35],['Magnifique gestion de l’effort !',1.2,1.3]]});
-  else if(e<-10)ev(.72,3,{p:[['La seconde moitié est plus lente.',.95,.95],[un('Penser à manger et à boire tôt.','Le relief ou la fatigue ? Les deux, peut-être.','Il a gardé le cap jusqu’au bout.'),1,1]]})}
- /* les jambes à la fin, et ce qui distingue cette sortie */
- const f=r.fin;if(f&&f.c3>=f.c1-1)ev(.84,5,{carte:['💪 Point fort',`Cadence : ${f.c1} tr/min au début, ${f.c3} à la fin.`],p:[[un('Regardez ces jambes !','Toujours aussi frais dans les jambes !','Quelle tenue en fin de course !'),1.2,1.3],[`${f.c1} tours par minute au début, ${f.c3} à la fin : il n’a pas faibli.`,1.15,1.15]]});
- else if(f&&f.c3<=f.c1-5)ev(.84,5,{carte:['⚠️ À travailler',`Cadence : ${f.c1} tr/min au début, ${f.c3} à la fin.`,1],p:[['Ah, les jambes tournent moins vite en fin de sortie.',.95,.95],['Un braquet plus souple, la prochaine fois.',1.05,1.05]]});
- const rec_=mois.length>=3&&r.dist>Math.max(...mois.map(x=>x.dist))?`sa plus longue sortie depuis un mois`:mois.length>=3&&r.gain>Math.max(...mois.map(x=>x.gain))?`son plus gros dénivelé depuis un mois`:trois.length>=5&&vmoy>Math.max(...trois.map(x=>x.dist/x.time*3.6))?`sa meilleure moyenne depuis trois mois`:'';
- const reprise=avant.length&&r.start-avant.at(-1).start>10*86400?Math.round((r.start-avant.at(-1).start)/86400):0;
- /* le type de sortie donne le ton */
- const ton_=rec_?'un grand jour':reprise?'le retour':r.gain/km>11?'une étape de montagne':km>=55?'une étape marathon':km<20?'un sprint express':r.ht&&r.hr/r.ht<HRMAX.easy?'une balade tranquille':un('une étape vallonnée','une belle étape','une étape en Pays d’Auge');
- const T=[],cartes=[],arches={},etape=(ou,o)=>{let k_=0;if(o.carte){cartes.push([o.carte[0],o.carte[1],o.carte[2]?1:0]);k_=cartes.length}if(o.arche)arches[T.length]=o.arche;T.push([ou,k_,o.amb||'',...o.p])};
- etape(0,{amb:'klaxon',arche:[`${ton_.toUpperCase()} · ${jour.toUpperCase()}`,'jaune'],p:[
-  [un(`Bonjour à toutes et à tous, en ce ${quand} !`,`Bienvenue en direct, ce ${quand} !`,`Allumez les écrans : nous sommes le ${jour}, et il est ${h} heures !`),1.1,1.2],
-  [noel?'C’est Noël, on surveille la dinde… mais pas lui !':froid!=null&&froid<=6?`Brr ! ${fr(froid)} degrés ce ${moment}, et il est quand même sorti !`:froid!=null&&froid>=25?`Chaleur sur la course : ${fr(froid)} degrés ! Buvez !`:reprise?`${reprise} jours sans le voir. Le revoilà !`:moment==='soir'?'La lumière baisse, mais la course continue !':un('Les routes du Pays d’Auge l’attendent !','Le décor est planté, place à la course !','Il y a du monde sur le bord de la route !'),1.15,1.2],
-  [`Au programme, ${ton_} : ${fr(km,1)} kilomètres et ${fr(r.gain)} mètres de dénivelé.`,1.15,1.05]]});
- const choix=E.sort((a,b)=>b.prio-a.prio).slice(0,7).sort((a,b)=>a.u-b.u);let dernier=0;for(const o of choix){dernier=Math.max(dernier,Math.min(.95,o.u));etape(dernier,o)}
- const fin=[['La flamme rouge ! Le dernier kilomètre !',1.3,1.35],[`${temps(r.time)} d’effort, ${fr(vmoy,1)} kilomètres à l’heure de moyenne !`,1.2,1.2]];
- if(rec_)fin.push([`Et c’est ${rec_} !`,1.3,1.5]);
- fin.push([rec_?'Quelle journée ! Bravo, champion !':r.ht&&r.hr/r.ht<HRMAX.easy?'Une sortie tout en maîtrise. Bien joué !':un('Chapeau bas ! Place à la récupération !','C’est terminé. Bien joué, Laurent !','Quelle sortie ! À très bientôt sur les routes !'),1.15,1.4]);
- etape(1,{amb:'arrivee',arche:['FLAMME ROUGE · DERNIER KM','rouge'],p:fin});
- const prof=[],vit=[],cad=[];let j=0,der=50;for(let i=0;i<=80;i++){const a0=j;while(j<P.length-1&&P[j].d<tot*i/80)j++;if(P[j]?.a!=null)der=Math.round(P[j].a);prof.push(der);
-  const s=P.slice(Math.max(0,a0-5),j+6),dt=s.length>1?s.at(-1).t-s[0].t:0;vit.push(dt?Math.round((s.at(-1).d-s[0].d)/dt*3.6):Math.round(vmoy));const c=s.filter(q=>q.c>0);cad.push(s.length&&c.length>s.length*.3?Math.round(sum(c,q=>q.c)/c.length):0)}
- return{titre:`🚴 ${ton_.toUpperCase()} · ${jour.toUpperCase()}`,D:{P:prof,V:vit,C:P.length?cad:null,cl:C,km,h,mois:d.getMonth(),graine:graine%9973},T,cartes,arches}}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-tv]');if(!b)return;const r=sortieRacontee();if(!r)return;b.disabled=true;b.textContent='Préparation…';
- try{localStorage.setItem('cyclocoach_recit',JSON.stringify(await recit(r)));location.href='commentateur.html?v=68'}catch(x){console.error(x);b.textContent='Impossible de préparer le commentaire'}});
-$('fit').addEventListener('change',()=>{choisie=0});
-document.addEventListener('change',e=>{if(e.target.id==='tv-choix')choisie=+e.target.value});
-addEventListener('pageshow',e=>{if(e.persisted)coach()});
-const coach66=coach;coach=()=>{coach66();const c=$('bilanS'),l=racontables();if(c&&l.length)c.querySelector('h2').insertAdjacentHTML('afterend',`<p><button data-tv="voir" class="p" style="width:100%">🎬 Revivre ma sortie en direct</button></p><p><label>Sortie à revivre <select id="tv-choix" style="max-width:100%">${l.slice(-30).reverse().map(r=>`<option value="${r.start}"${r.start===sortieRacontee().start?' selected':''}>${date(r)} · ${fr(r.dist/1000,1)} km · ${fr(r.gain)} m D+</option>`).join('')}</select></label></p>`)};
 </script>
 <style>.parc{border:2px solid var(--l);border-radius:14px;padding:10px 12px;margin:10px 0}.parc .forme{width:96px;height:96px;float:right;margin-left:8px}.parc .forme polyline{fill:none;stroke:var(--a);stroke-width:2.5;stroke-linejoin:round}.parc button{width:100%}</style>
 <script>
@@ -1865,7 +1785,7 @@ function propositionSeuil(){const s=seuil(),l=bilans().filter(b=>b.kind==='refer
  const moy=Math.round((e[0]+e[1])/2);return{s,l,alerte:e.some(x=>Math.abs(x)>15),neuf:s+Math.max(-5,Math.min(5,moy))}}
 
 /* --- choix du fractionné selon les sorties analysées --- */
-function choisirType(recents){const out=rides.filter(r=>!r.indoor&&r.dist>=100).slice(-6),km=sum(out,r=>r.dist)/1000,plat=km&&sum(out,r=>r.gain||0)/km<9,
+let choisirType=function(recents){const out=rides.filter(r=>!r.indoor&&r.dist>=100).slice(-6),km=sum(out,r=>r.dist)/1000,plat=km&&sum(out,r=>r.gain||0)/km<9,
  cad=out.filter(r=>r.cad>0),lent=cad.length&&sum(cad,r=>r.cad)/cad.length<85;
  const ordre=[...(lent?['rythme','trente','cadence']:[]),...(plat?['force','pyramide']:['cotes']),'trente','pyramide','tempo','rythme','fraction','cotes','force','cadence'];
  return{kind:[...new Set(ordre)].find(k=>!recents.slice(-4).includes(k))||'tempo',pourquoi:lent?'ta cadence récente est plutôt basse':plat?'tes dernières sorties étaient peu vallonnées':'pour varier par rapport à tes dernières séances'}}
@@ -2324,9 +2244,149 @@ document.addEventListener('click',e=>{if(e.target.id==='zone-faire')preparerZone
 const zoneAuto=()=>{const j=iso(new Date());if(zoneMeta||navigator.onLine===false||R||!departHabituel()||pref('cyclocoach_zone_essai','')===j)return;setPref('cyclocoach_zone_essai',j);preparerZone()};
 setTimeout(zoneAuto,20000);addEventListener('online',()=>setTimeout(zoneAuto,5000));
 </script>
+<style>
+nav{grid-template-columns:repeat(5,1fr)!important}nav span{font-size:.7rem!important}
+body[data-v=f] #coach,body[data-v=f] #bilan,body:not([data-v=f]) #fiche{display:none}
+#fiche{color:#eef6f2;margin-top:12px}#fiche p{margin:0}#fiche .m{color:#a9bdb5}#fiche h2{margin:20px 4px 8px}
+.fi-id,.fi-c{background:#0f2a26;border-radius:22px;overflow:hidden}.fi-c{background:#13231f;border-radius:18px;padding:14px 16px;margin-top:12px}
+.fi-h{display:grid;grid-template-columns:126px 1fr;gap:14px;align-items:end;background:#17614a;padding-right:14px}
+.fi-ph{width:126px;height:158px;display:block;overflow:hidden;position:relative;background:#0d4635;cursor:pointer}.fi-ph svg,.fi-ph img{width:100%;height:100%;object-fit:cover;display:block}.fi-ph b{position:absolute;left:0;right:0;bottom:0;background:#00111ac9;font-size:.8rem;font-weight:400;padding:4px;text-align:center}
+.fi-n{padding:14px 0}.fi-n h1{font-size:1.75rem;line-height:1.05;overflow-wrap:anywhere}.fi-s{display:inline-block;background:#ffd23f;color:#1d2408;font-weight:800;border-radius:9px;padding:3px 11px;margin:9px 0 6px}
+.fi-g{display:grid;grid-template-columns:auto 58px 1fr;gap:14px;align-items:center;padding:14px 16px 4px}.fi-g>div>b{display:block;font-size:3.3rem;line-height:1}.fi-g svg{width:58px;height:58px;display:block}.fi-g p{font-weight:700;line-height:1.3}
+.fi-k{padding:8px 16px 14px}.fi-k p{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}.fi-k p b{font-size:1.2rem;color:#ffd23f}.fi-e{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:8px}.fi-e div{font-size:.78rem;text-align:center;color:#a9bdb5}.fi-e .ici{color:#fff;font-weight:700}.fi-e i,.fi-j{display:block;height:10px;border-radius:6px;background:#ffffff1c;margin-bottom:5px;overflow:hidden}.fi-e u,.fi-j u{display:block;height:100%;background:#ffd23f}
+.fi-2{border-top:1px solid #ffffff1f;display:grid;grid-template-columns:1fr 1fr;text-align:center;padding:12px 6px}.fi-2 b{display:block;font-size:1.5rem;line-height:1.2}.fi-2 div+div{border-left:1px solid #ffffff1f}
+.fi-t{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;text-align:center}.fi-t div{border-radius:12px;padding:8px 4px;background:#ffffff0f;font-size:.9rem}.fi-t b{display:block;font-size:1.6rem;line-height:1.1}
+.fi-up{color:#4ade80}.fi-st{color:#5db8ff}.fi-dn{color:#ff8a7a}
+.fi-r{background:#0f1f1c;border-radius:16px;margin-top:8px;overflow:hidden;transition:background .5s}.fi-r.on{background:#1c4338}
+#fiche .fi-r>button{width:100%;min-height:62px;border:0;border-radius:0;background:none;color:inherit;display:grid;grid-template-columns:30px 1fr 50px 78px;gap:8px;align-items:center;text-align:left;padding:9px 12px}.fi-r em{font-style:normal;font-size:1.3rem}.fi-j{height:8px;margin:6px 0 0}.fi-j u{background:#35b58a;transition:width .8s}.fi-q{font-size:1.75rem;font-weight:800;text-align:right;line-height:1}.fi-f{text-align:right;font-weight:800;font-size:.95rem;white-space:nowrap}
+.fi-d{padding:2px 16px 16px;display:grid;gap:9px}.fi-d svg{width:100%;height:74px;display:block}
+#fiche details{border:0;padding:0}#fiche summary{font-weight:700;padding:4px 0}#fiche label.l{display:block;margin-top:10px}#fiche input:not([type=file]){display:block;width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid #ffffff40;background:#00111a;color:#fff}
+.fi-o{border:2px solid #ffb020}.fi-or{color:#ffd23f}#fiche .wrap{margin-top:10px}#fiche th,#fiche td{white-space:normal;padding:8px 5px}#fiche td+td,#fiche th+th{white-space:nowrap}#fiche input{box-sizing:border-box}#fiche .row{margin:10px 0 0}
+#fi-toast{position:fixed;left:16px;right:16px;top:calc(14px + env(safe-area-inset-top,0px));max-width:520px;margin:auto;background:#ffd23f;color:#1d2408;border-radius:16px;padding:13px 16px;font-weight:800;text-align:center;transform:translateY(-200%);transition:transform .35s;z-index:3500}#fi-toast.v{transform:none}
+@media (prefers-reduced-motion:reduce){.fi-r,.fi-j u,#fi-toast{transition:none}}
+</style>
+<script>
+/* v105 : fiche du coureur. Tout est recalculé à partir des sorties, dans l'ordre : réimporter une sortie ne la compte jamais deux fois.
+   50 = tes premières mesures. Une note avance vers le niveau du jour, un peu à chaque sortie (jauge) ; sans mesure, elle ne bouge pas. */
+const FI=[
+ {n:'Montagne',i:'⛰️',s:'Grimpeur',K:50,a:.15,seance:'cotes',e:'une montée longue et régulière par semaine, sans te mettre dans le rouge.',vide:'Pas de côte de plus de 5 minutes avec cardio.'},
+ {n:'Vallon',i:'📈',s:'Puncheur',K:50,a:.15,seance:'force',e:'des côtes courtes répétées, récupération en descendant.',vide:'Pas de côte courte mesurable avec cardio.'},
+ {n:'Plat',i:'🛣️',s:'Rouleur',K:50,a:.08,seance:'tempo',e:'10 à 15 minutes à allure soutenue sur le plat.',vide:'Moins de 10 minutes de plat avec cardio.'},
+ {n:'Endurance',i:'🔋',s:'Baroudeur',K:40,a:.15,seance:'tempo',e:'une sortie longue régulière, en mangeant toutes les 45 minutes.',vide:'Il faut au moins 1 h 30 de selle pour juger ta fin de sortie.'},
+ {n:'Résistance',i:'🔥',s:'Combatif',K:50,a:.15,seance:'pyramide',e:'des efforts près du seuil : pyramide ou trente-trente.',vide:'Pas de côte montée près de ton seuil.'},
+ {n:'Récupération',i:'❤️',s:'',K:35,a:.12,seance:null,e:'une vraie sortie souple le lendemain d’un effort dur, et du sommeil.',vide:'Pas de sommet franchi avec un cardio assez haut pour mesurer sa baisse.'},
+ {n:'Vélocité',i:'🔄',s:'',K:120,a:.15,seance:'cadence',e:'4 fois 2 minutes à cadence élevée, avec un petit braquet.',vide:'Cadence non enregistrée.'},
+ {n:'Régularité',i:'📅',s:'',K:0,a:1,seance:null,e:'garde 3 séances par semaine, renforcement compris.',vide:''}];
+const FI_CAT=[['Amateur',0],['Confirmé',60],['Semi-pro',70],['Pro',80],['Élite',90]];
+const fiMed=l=>{const s=[...l].sort((a,b)=>a-b);return s.length?s[s.length>>1]:NaN};
+/* effort estimé en W/kg (pente, roulement, air) : permet de comparer des pentes différentes sans capteur de puissance */
+const fiW=(v,g)=>v*9.81*(g+.006)+.5*1.2*.36*v**3/88;
+const fiPct=x=>{const p=Math.round(Math.abs(x)*100);return p<1?'à ton niveau habituel':`${p} % ${x>0?'au-dessus':'en dessous'} de ton niveau habituel`};
+/* mesures d'une sortie : valeur brute x et texte, ou null si la sortie ne permet pas de juger */
+function fiMesures(r,liste){const M=Array(8).fill(null);if(r.indoor||r.dist<1000||!r.c)return M;const h0=plan.fc?.repos||60,S=seuil();
+ const C=(r.cl||[]).filter(c=>c.h>=110&&c.t>=60),W=c=>fiW(c.l/c.t,c.g/c.l),cote=(l,q)=>{const T=sum(l,c=>c.t);if(!T)return null;const hr=sum(l,c=>c.h*c.t)/T,v=sum(l,c=>c.g)/T*3600;return{x:sum(l,c=>q(c)*c.t)/T,t:`${fr(v)} m/h à ${fr(hr)} bpm`}};
+ let m=cote(C.filter(c=>c.t>=300),c=>W(c)/(c.h-h0));if(m)M[0]={x:m.x,t:'Côtes longues : '+m.t+', à cardio égal'};
+ m=cote(C.filter(c=>c.t<300),c=>W(c)/(c.h-h0));if(m)M[1]={x:m.x,t:'Côtes courtes : '+m.t+', à cardio égal'};
+ const p=r.c[1];if(p?.t>=600&&p.ht>=300){const v=p.d/p.t,h=p.hr/p.ht;if(h>h0+20)M[2]={x:fiW(v,0)/(h-h0),t:`Plat : ${fr(v*3.6,1)} km/h à ${fr(h)} bpm, à cardio égal`}}
+ if(r.fin&&r.time>=5400&&r.fin.c1&&r.fin.c3){const f=r.fin,D=Math.max(...liste.filter(q=>!q.indoor&&q.start<=r.start&&q.start>r.start-42*86400).map(q=>q.time))/3600,q=f.c3/f.c1/(f.h1&&f.h3?f.h3/f.h1:1);
+  M[3]={x:D**.6*q**2,t:`Cadence ${f.c1} au début, ${f.c3} à la fin${f.h1?` ; cœur ${f.h1} puis ${f.h3} bpm`:''} ; plus longue sortie sur 6 semaines : ${dur(D*3600)}`}}
+ m=cote(C.filter(c=>c.t>=120&&c.h>=S*.92),W);if(m)M[4]={x:m.x,t:'Près de ton seuil : '+m.t};
+ const R6=(r.cl||[]).map(c=>c.r).filter(x=>x>=5);if(R6.length)M[5]={x:fiMed(R6),t:`Ton cœur perd ${fr(fiMed(R6))} battements dans la minute après le sommet`};
+ let t=0,y=0,c0=0;for(let k=1;k<8;k++){const q=r.c[k];if(q?.ct>=60){t+=q.ct;y+=q.cad/GRILLE.climb[k-1];c0+=q.cad}}if(t>=900)M[6]={x:y/t,t:`Cadence moyenne ${fr(c0/t)} tr/min, hors descentes`};
+ return M}
+/* sorties enregistrées par le téléphone et pas encore remplacées par leur FIT */
+const fiProv=()=>(plan.prov||[]).filter(p=>!rides.some(r=>Math.abs(r.start-p.start)<3600));
+let fiCache=null;
+function fiche(){const P=fiProv(),cle=[rides.length,rides.at(-1)?.start,rides.filter(r=>r.an===AN).length,seuil(),P.map(p=>p.start),Object.keys(plan.renfo||{}).length,iso(new Date())].join('|');if(fiCache?.cle===cle)return fiCache;
+ const L=[...rides,...P].sort((a,b)=>a.start-b.start),J=[...new Set([...L.map(r=>jour(r)),...Object.keys(plan.renfo||{}).filter(k=>plan.renfo[k])])].map(k=>new Date(k+'T12:00:00')/1000);
+ const reg=t=>{let s=0;for(let i=0;i<12;i++){const n=J.filter(j=>j<=t+43200-i*604800&&j>t+43200-(i+1)*604800).length;s+=Math.min(1,n/3)}return 50+45*s/12},sem=t=>J.filter(j=>j<=t+43200&&j>t+43200-604800).length;
+ const V=L.filter(r=>r.dist>=1000&&!r.indoor),B=V.map(r=>fiMesures(r,V)),X0=[],nb=Array(8).fill(0),n90=Array(8).fill(0),lim=Date.now()/1000-90*86400;
+ for(let k=0;k<7;k++)X0[k]=fiMed(B.map(m=>m[k]?.x).filter(x=>x>0).slice(0,5));
+ const E=[];let v=[...Array(7).fill(null),50],cat=0;
+ V.forEach((r,i)=>{const d=Array(8).fill(0),w=[],nv=[...v];
+  for(let k=0;k<7;k++){const m=B[i][k],o=FI[k];if(!m||!(m.x>0)){w[k]=o.vide+' Note inchangée.';continue}nb[k]++;if(r.start>lim)n90[k]++;
+   if(nb[k]<=5){nv[k]=50;w[k]=`${m.t}. Mesure de départ ${nb[k]} sur 5.`;continue}
+   const cible=Math.max(30,Math.min(99,50+o.K*Math.log(m.x/X0[k]))),e=Math.max(-1,Math.min(1,o.a*(cible-v[k])));nv[k]=v[k]+e;d[k]=e;w[k]=`${m.t} : ${fiPct(Math.exp((cible-v[k])/o.K)-1)}.`}
+  nv[7]=reg(r.start);d[7]=nv[7]-v[7];const n=sem(r.start);w[7]=`${n} séance${n>1?'s':''} sur les 7 derniers jours. Note calculée sur 12 semaines.`;
+  const N=nv.filter(x=>x!==null),g=sum(N,x=>x)/N.length;while(cat<4&&g>=FI_CAT[cat+1][1])cat++;while(cat>0&&g<FI_CAT[cat][1]-2)cat--;
+  E.push({t:r.start,r,v:nv,d,w,g,cat});v=nv});
+ return fiCache={cle,E,n90,sorties:L.filter(r=>r.dist>=1000).length,L:V,J}}
+const fiSens=(x,s=.05)=>x>=s?'up':x<=-s?'dn':'st',fiTxt=x=>{const s=fiSens(x);return s==='st'?'▶ stable':`${s==='up'?'▲ +':'▼ −'}${fr(Math.abs(x),1)}`};
+/* objectif du moment : la note la plus basse que l'on peut travailler ; gardé 30 jours ou jusqu'à réussite */
+function fiObjectif(){const F=fiche(),e=F.E.at(-1);if(!e)return null;let o=plan.objFiche;const auj=iso(new Date());
+ if(o&&e.v[o.k]!==null&&e.v[o.k]>=o.vers&&!o.ok){o.ok=auj;savePlan()}
+ if(!o||e.v[o.k]===null||o.fin<auj||(o.ok&&o.ok<auj)){const l=[0,1,2,3,4,5,6].filter(k=>e.v[k]!==null&&F.n90[k]>=3).sort((a,b)=>e.v[a]-e.v[b]);if(!l.length)return null;
+  const k=l.find(k=>k!==(o?.ok?o.k:-1))??l[0];o=plan.objFiche={k,de:Math.floor(e.v[k]),vers:Math.floor(e.v[k])+2,fin:iso(new Date(Date.now()+30*DAY))};savePlan()}
+ return o}
+const choisirType105=choisirType;
+choisirType=recents=>{let k=null,o=null;try{o=fiObjectif();k=o&&!o.ok&&FI[o.k].seance}catch(e){}
+ return k&&!recents.slice(-4).includes(k)?{kind:k,pourquoi:`l’objectif de ta fiche est « ${FI[o.k].n} »`}:choisirType105(recents)};
+const FI_DESSIN='<svg viewBox="0 0 126 158" role="img" aria-label="Dessin d’un cycliste"><rect width="126" height="158" fill="#0d4635"/><circle cx="63" cy="70" r="58" fill="#1b7a5c"/><path d="M8 158c2-34 22-46 55-46s53 12 55 46z" fill="#ff7a1a"/><path d="M50 98h26v18c-7 9-19 9-26 0z" fill="#c98e68"/><path d="M52 113l11 11 11-11 5 5-16 15-16-15z" fill="#fff"/><ellipse cx="63" cy="75" rx="24" ry="30" fill="#e0a37c"/><path d="M34 64c-1-28 12-42 29-42s30 14 29 42c-18-8-40-8-58 0z" fill="#f4fbf8"/><path d="M45 56c1-14 5-23 9-28M63 53V24M81 56c-1-14-5-23-9-28" stroke="#17614a" stroke-width="4.5" fill="none" stroke-linecap="round"/><path d="M39 70c8-5 40-5 48 0-1 12-7 14-13 14-7 0-8-7-11-7s-4 7-11 7c-6 0-12-2-13-14z" fill="#10232b"/><path d="M54 95c6 4 12 4 18 0" stroke="#8c4f33" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
+let fiPhoto='';const fiOuverts=new Set();let fiCompare=6,fiAnime=false;
+const FL_FI={up:['#4ade80','En progrès','M29 6L52 32H38V52H20V32H6Z'],st:['#5db8ff','Tu stagnes','M52 29L28 6V20H6V38H28V52Z'],dn:['#ff5c4d','En baisse','M29 52L52 26H38V6H20V26H6Z']};
+function fiCourbe(k,E){const h=E.map(e=>e.v[k]).filter(x=>x!==null);if(h.length<2)return'';const a=Math.min(...h)-1,b=Math.max(...h)+1,p=h.map((v,i)=>`${(6+i/(h.length-1)*298).toFixed(1)},${(66-(v-a)/(b-a)*56).toFixed(1)}`);
+ return`<svg viewBox="0 0 310 74" preserveAspectRatio="none" role="img" aria-label="Évolution de ${fr(h[0],1)} à ${fr(h.at(-1),1)}"><polygon points="6,72 ${p.join(' ')} 304,72" fill="#35b58a40"/><polyline points="${p.join(' ')}" fill="none" stroke="#4ade80" stroke-width="2.5"/></svg>`}
+/* forme du jour : charge des 7 derniers jours comparée à celle des 42 derniers */
+const fiForme=()=>{const c=charge(0)[0],q=c.recent/Math.max(c.fond,8);return Math.round(Math.max(35,Math.min(100,100-40*Math.max(0,q-.6))))};
+function fiPalmares(F){const R=rides.filter(r=>!r.indoor&&r.dist>=1000);if(!R.length)return'';const der=R.at(-1).start,mx=f=>R.reduce((a,b)=>f(b)>f(a)?b:a),d=mx(r=>r.dist),g=mx(r=>r.gain),t=mx(r=>r.time),v=R.flatMap(r=>(r.cl||[]).filter(c=>c.t>=300).map(c=>({...c,start:r.start}))).sort((a,b)=>vam(b)-vam(a))[0];
+ const S={};for(const j of F.J){const k=iso(lundi(new Date(j*1000)));S[k]=(S[k]||0)+1}let n=0,best=0,fin='';const K=Object.keys(S).sort();for(let x=K.length?new Date(K[0]+'T12:00:00'):null;x&&iso(x)<=K.at(-1);x=plus(x,7)){if(S[iso(x)]>=3){n++;if(n>best){best=n;fin=iso(x)}}else n=0}
+ const l=[['Plus longue distance',fr(d.dist/1000,1)+' km',d.start],['Plus gros dénivelé',fr(g.gain)+' m',g.start],['Plus longue durée',dur(t.time),t.start],...(v?[['Meilleure VAM (côte de 5 min et plus)',fr(vam(v))+' m/h',v.start]]:[]),...(best?[['Semaines d’affilée à 3 séances ou plus',best,0,fin]]:[])];
+ const neuf=l.filter(x=>x[2]===der).length;
+ return`<div class="fi-c${neuf?' fi-o':''}"><details${neuf?' open':''}><summary>🏆 Mon palmarès${neuf?' : record battu à ta dernière sortie !':''}</summary>${table(['Record',''],l.map(x=>[`${x[2]===der?'<b class="fi-or">★ ':'<b>'}${x[0]}</b><br><small>${x[2]?dj(x[2]):'semaine du '+dj(new Date(x[3]+'T12:00:00')/1000)}</small>`,`<b${x[2]===der?' class="fi-or"':''}>${x[1]}</b>`]))}</details></div>`}
+function fiAvant(F){const E=F.E,e=E.at(-1),lim=Date.now()/1000-fiCompare*30.44*86400,a=E.filter(x=>x.t<=lim).at(-1);
+ return`<div class="fi-c"><details id="fi-cmp"${fiOuverts.has('cmp')?' open':''}><summary>🔁 Moi avant, moi maintenant</summary><div class="row">${[3,6,12].map(m=>`<button data-fc="${m}" aria-pressed="${m===fiCompare}">${m===12?'1 an':m+' mois'}</button>`).join('')}</div>${a?table(['Note',dj(a.t),'Maintenant','Écart'],[['Générale',a.g,e.g],...FI.map((o,k)=>[o.n,a.v[k],e.v[k]])].map(([n,x,y])=>{const d=x===null||y===null?null:Math.floor(y)-Math.floor(x);return[n,x===null?'–':Math.floor(x),y===null?'–':Math.floor(y),d===null?'–':`<b class="fi-${d>0?'up':d<0?'dn':'st'}">${d>0?'+':d<0?'−':''}${Math.abs(d)}</b>`]})):`<p class="m" style="margin-top:10px">Pas encore de fiche aussi ancienne : tes mesures commencent le ${dj(E[0].t)}.</p>`}</details></div>`}
+function fiLigne(k,e,v,montre){const o=FI[k],q=$('fi-q'+k);if(!q)return;const x=v===null?null:v+1e-6;q.textContent=x===null?'–':Math.floor(x);$('fi-u'+k).style.width=x===null?'0%':Math.round((x-Math.floor(x))*100)+'%';const f=$('fi-f'+k);f.textContent=montre?fiTxt(e.d[k]):'';f.className='fi-f fi-'+fiSens(e.d[k])}
+function dessinerFiche(){const z=$('fiche');if(!z||fiAnime)return;const F=fiche(),E=F.E,e=E.at(-1),I=plan.ident||{};
+ const saisie=`<div class="fi-c"><details${I.pre?'':' open'}><summary>${I.pre?'Modifier mon identité':'✍️ Complète ta fiche'}</summary><label class="l">Prénom<input id="fi-pre" autocomplete="given-name" value="${esc(I.pre||'')}"></label><label class="l">Nom (facultatif)<input id="fi-nom" autocomplete="family-name" value="${esc(I.nom||'')}"></label><label class="l">Année de naissance<input id="fi-an" type="number" inputmode="numeric" min="1920" max="2020" value="${esc(I.an||'')}"></label><label class="l">Taille en cm<input id="fi-ta" type="number" inputmode="numeric" min="120" max="220" value="${esc(I.ta||'')}"></label><button class="p" id="fi-ok" style="width:100%;margin-top:12px">Enregistrer</button><p class="m" style="margin-top:8px">Ta photo reste dans ce téléphone. Le reste va aussi dans ta sauvegarde privée.</p>${fiPhoto?'<button id="fi-sp" style="margin-top:8px">Retirer ma photo</button>':''}</details></div>`;
+ if(!e){z.innerHTML='<div class="fi-c"><b>Ta fiche coureur</b><p class="m">Importe une première sortie : tes notes apparaîtront ici.</p></div>'+saisie;return}
+ const der3=e.g-(E.at(-4)?.g??E[0].g),[c,l,p]=FL_FI[fiSens(der3,.15)],P=[0,1,2,3,4].filter(k=>e.v[k]!==null).sort((a,b)=>e.v[b]-e.v[a]),cat=e.cat,suite=FI_CAT[cat+1],age=I.an?new Date().getFullYear()-I.an:0,O=fiObjectif(),up=e.d.filter(x=>fiSens(x)==='up').length,dn=e.d.filter(x=>fiSens(x)==='dn').length;
+ const conf=k=>k===7?'':F.n90[k]>=6?'solide':F.n90[k]>=3?'correcte':'à confirmer';
+ z.innerHTML=`<section class="fi-id"><div class="fi-h"><label class="fi-ph"><span id="fi-im">${fiPhoto?`<img src="${fiPhoto}" alt="Ta photo">`:FI_DESSIN}</span><input id="fi-photo" type="file" accept="image/*">${fiPhoto?'':'<b>Mettre ma photo</b>'}</label>
+ <div class="fi-n"><h1>${esc([I.pre,I.nom].filter(Boolean).join(' ')||'Mon nom')}</h1><p>${[age?`${age} ans`:'',I.ta?`${fr(I.ta/100,2)} m`:''].filter(Boolean).join(' · ')}</p>${P.length?`<span class="fi-s">${FI[P[0]].s}</span>${P[1]!==undefined?`<p style="font-size:.92rem">Second profil : ${FI[P[1]].s.toLowerCase()}</p>`:''}`:''}</div></div>
+ <div class="fi-g"><div><span class="m">Note générale</span><b id="fi-gen">${Math.floor(e.g+1e-6)}</b></div><svg viewBox="0 0 58 58" role="img" aria-label="${l}"><path d="${p}" fill="${c}" stroke="${c}" stroke-width="4" stroke-linejoin="round"/></svg><p><span style="color:${c}">${l}</span><br><span class="m" style="font-weight:400">sur tes 3 derniers entraînements</span></p></div>
+ <div class="fi-k"><p><b>${FI_CAT[cat][0]}</b><span class="m">${suite?`encore ${Math.max(1,Math.ceil(suite[1]-e.g))} point${suite[1]-e.g>1?'s':''} avant ${suite[0]}`:'Plus haute catégorie'}</span></p><div class="fi-e">${FI_CAT.map(([n,a],i)=>{const de=i?a:50,b=i<4?FI_CAT[i+1][1]:100,w=i<cat?100:i>cat?0:Math.max(4,Math.min(100,(e.g-de)/(b-de)*100));return`<div class="${i===cat?'ici':''}"><i><u style="width:${w}%"></u></i>${n}</div>`}).join('')}</div></div>
+ <div class="fi-2"><div><span class="m">Forme du jour</span><b>${fiForme()} %</b></div><div><span class="m">Sorties</span><b>${F.sorties}</b></div></div></section>
+ ${O?`<div class="fi-c"><b>🎯 Objectif du moment</b><p>${O.ok?`Réussi : ${FI[O.k].n} est à ${Math.floor(e.v[O.k])}. Nouvel objectif demain.`:`<b>${FI[O.k].n}</b> : passer de ${O.de} à ${O.vers} avant le ${dj(new Date(O.fin+'T12:00:00')/1000)}.`}</p>${O.ok?'':`<p class="m">Pour y arriver : ${FI[O.k].e}</p>`}</div>`:''}
+ <div class="fi-c" id="fi-bil"><b>Dernier entraînement : ${dj(e.t)}</b><p class="m">${fr(e.r.dist/1000,1)} km, ${fr(e.r.gain)} m de montée.${e.r.prov?' Mesuré par le téléphone : importe le FIT pour affiner.':''} Touche une note pour savoir pourquoi elle a bougé.</p><div class="fi-t"><div><b class="fi-up">▲ ${up}</b>en progrès</div><div><b class="fi-st">▶ ${8-up-dn}</b>stables</div><div><b class="fi-dn">▼ ${dn}</b>en baisse</div></div>${e.r.prov?'':'<button data-cr style="width:100%;margin-top:10px">Lire le compte rendu</button>'}</div>
+ <h2>Mes notes</h2>${FI.map((o,k)=>`<div class="fi-r" id="fi-r${k}"><button type="button" data-fk="${k}" aria-expanded="${fiOuverts.has(k)}"><em aria-hidden="true">${o.i}</em><span><b>${o.n}</b><span class="fi-j"><u id="fi-u${k}"></u></span></span><span class="fi-q" id="fi-q${k}"></span><span id="fi-f${k}"></span></button><div class="fi-d"${fiOuverts.has(k)?'':' hidden'}><p><b>Pourquoi :</b> ${e.w[k]}</p>${fiCourbe(k,E)}${conf(k)?`<p class="m">Fiabilité ${conf(k)} : ${F.n90[k]} mesure${F.n90[k]>1?'s':''} sur 3 mois.</p>`:''}<p><b>Pour progresser :</b> ${o.e}</p></div></div>`).join('')}
+ ${fiPalmares(F)}${fiAvant(F)}${saisie}<p class="m" style="margin:14px 4px">50 est ton niveau de départ, mesuré sur tes premières sorties avec capteurs (à partir du ${dj(E.find(x=>x.v.slice(0,7).some(y=>y!==null))?.t||e.t)}). Les catégories mesurent ton chemin à toi, pas un niveau officiel. Les notes n’utilisent pas de capteur de puissance : ce sont des estimations.</p>`;
+ FI.forEach((o,k)=>fiLigne(k,e,e.v[k],true))}
+const fiToast=t=>{let d=$('fi-toast');if(!d){d=document.createElement('div');d.id='fi-toast';d.setAttribute('aria-live','polite');document.body.append(d)}d.textContent=t;requestAnimationFrame(()=>d.classList.add('v'));setTimeout(()=>d.classList.remove('v'),2300)};
+/* mise à jour animée, une fois par entraînement (puis une fois quand son FIT remplace la mesure du téléphone) */
+const fiCle=e=>e.t+(e.r.prov?'p':'');
+function ouvrirFiche(){view('f');dessinerFiche();const E=fiche().E,e=E.at(-1),a=E.at(-2);scrollTo(0,0);if(!e||plan.ficheVue===fiCle(e)||fiAnime)return;const premiere=!plan.ficheVue;plan.ficheVue=fiCle(e);savePlan();if(!a||premiere)return;
+ fiAnime=true;$('fi-gen').textContent=Math.floor(a.g+1e-6);FI.forEach((o,k)=>fiLigne(k,e,a.v[k],false));let k=0;
+ const finir=()=>{fiAnime=false;if(document.body.dataset.v==='f')dessinerFiche();if(e.cat>a.cat)fiToast(`🏅 Nouvelle catégorie : ${FI_CAT[e.cat][0]} !`);else if(Math.floor(e.g)>Math.floor(a.g))fiToast(`Note générale : ${Math.floor(e.g)} !`);if(document.body.dataset.v==='f')scrollTo({top:0,behavior:'smooth'})};
+ const pas=()=>{if(k>7||document.body.dataset.v!=='f'||!$('fi-r'+k))return finir();const z=$('fi-r'+k),m=e.v[k]!==null&&a.v[k]!==null&&Math.floor(e.v[k]+1e-6)>Math.floor(a.v[k]+1e-6);z.scrollIntoView({block:'center',behavior:'smooth'});fiLigne(k,e,e.v[k],true);z.classList.add('on');setTimeout(()=>z.classList.remove('on'),900);if(m)fiToast(`${FI[k].i} ${FI[k].n} passe à ${Math.floor(e.v[k]+1e-6)} !`);k++;setTimeout(pas,m?1100:550)};setTimeout(pas,900)}
+$('tabs').addEventListener('click',e=>{if(e.target.closest('button')?.dataset.v==='f')ouvrirFiche()});
+$('fiche').addEventListener('click',e=>{const b=e.target.closest('button');if(!b){const s=e.target.closest('summary')?.parentElement;if(s?.id==='fi-cmp')s.open?fiOuverts.delete('cmp'):fiOuverts.add('cmp');return}
+ if(b.dataset.fk){const k=+b.dataset.fk,d=b.nextElementSibling;d.hidden=!d.hidden;d.hidden?fiOuverts.delete(k):fiOuverts.add(k);b.setAttribute('aria-expanded',!d.hidden)}
+ else if(b.dataset.fc){fiCompare=+b.dataset.fc;dessinerFiche()}
+ else if('cr'in b.dataset){view('s');const p=$('bilanS');for(let q=p;q;q=q.parentElement)if(q.tagName==='DETAILS')q.open=true;p?.scrollIntoView()}
+ else if(b.id==='fi-ok'){const an=+$('fi-an').value,ta=+$('fi-ta').value;plan.ident={pre:$('fi-pre').value.trim().slice(0,40),nom:$('fi-nom').value.trim().slice(0,40),an:an>=1920&&an<=2020?an:0,ta:ta>=120&&ta<=220?ta:0};savePlan();dessinerFiche();scrollTo(0,0)}
+ else if(b.id==='fi-sp'){fiPhoto='';dbDo('readwrite',s=>s.delete('photo')).catch(()=>{});dessinerFiche()}});
+$('fiche').addEventListener('change',e=>{if(e.target.id!=='fi-photo')return;const f=e.target.files[0];if(!f)return;const i=new Image(),u=URL.createObjectURL(f);i.onerror=()=>fiToast('Cette image ne peut pas être lue.');
+ i.onload=()=>{const c=document.createElement('canvas'),q=126/158;let w=i.width,h=i.height;if(w/h>q)w=h*q;else h=w/q;c.width=378;c.height=474;c.getContext('2d').drawImage(i,(i.width-w)/2,(i.height-h)/3,w,h,0,0,378,474);URL.revokeObjectURL(u);fiPhoto=c.toDataURL('image/jpeg',.85);dbDo('readwrite',s=>s.put(fiPhoto,'photo')).catch(()=>fiToast('Photo non enregistrée.'));dessinerFiche()};i.src=u});
+if(window.indexedDB)dbDo('readonly',s=>s.get('photo')).then(x=>{if(typeof x==='string'&&x.startsWith('data:image/')){fiPhoto=x;dessinerFiche()}}).catch(()=>{});
+const coach105=coach;coach=()=>{coach105();$('bilanS')?.querySelector('h2')?.insertAdjacentHTML('afterend','<p><button data-vf class="p" style="width:100%">👤 Voir ma fiche coureur</button></p>');if(document.body.dataset.v==='f')dessinerFiche()};
+document.addEventListener('click',e=>{if(e.target.closest('[data-vf]'))ouvrirFiche()});
+/* pendant la sortie : cadence, cardio et altitude du parcours gardés avec chaque point du GPS */
+const position105=position;
+position=p=>{const n=R?.track.length;position105(p);if(!R||R.track.length<=n)return;const l=R.track.at(-1),t=Date.now(),r=R.route.pts;l[5]=t-sensors.cadAt<3500?sensors.cad:0;l[6]=t-sensors.hrAt<5000?sensors.hr:0;l[7]=r.length&&R.last!==null&&!R.off?r[R.last][2]:null};
+/* fin de sortie : la même analyse que pour un FIT, sur la trace du téléphone */
+function fiDepuisTelephone(){const T=R.track;if(T.length<60||R.dist<2000)return null;const tout=T.every(p=>p[7]!=null),D=T.map(p=>p[3]);let a=0,b=0,s=0;
+ const alt=T.map((p,i)=>{while(b<T.length&&D[b]<=D[i]+60)s+=tout?T[b][7]:T[b][2],b++;while(D[a]<D[i]-60)s-=tout?T[a][7]:T[a][2],a++;return tout?T[i][7]:s/(b-a)}),S=2147483648/180;
+ const rec=T.map((p,i)=>({253:Math.floor(p[4]/1000)-631065600,0:Math.round(p[0]/RAD*S),1:Math.round(p[1]/RAD*S),5:Math.round(p[3]*100),2:Math.round((alt[i]+500)*5),...(p[5]?{4:p[5]}:{}),...(p[6]?{3:p[6]}:{})}));
+ const r=analyse({rec,ses:[]},'telephone');r.prov=1;return r.time>=120?r:null}
+const finish105=finish;
+finish=function(){let r=null;try{r=R?.t0?fiDepuisTelephone():null}catch(e){console.error(e)}finish105();
+ if(r){plan.prov=[...fiProv(),r].slice(-10);savePlan()}
+ const d=$('arrivee');if(!d)return;const f=d.querySelector('[data-fermer]');if(f)f.textContent='Voir ma fiche';d.addEventListener('click',e=>{if(e.target.closest('button'))setTimeout(ouvrirFiche)})};
+</script>
 <script>
 /* démarrage : un seul calcul, une fois toutes les couches en place (render() appelle coach()) */
 try{corrigerCibles();caler();render()}catch(e){console.error(e);window.reportError?.(e)}
+try{localStorage.removeItem('cyclocoach_recit')}catch(e){}
 view(document.body.dataset.v||'s');recevoir();
 </script>
 </body></html>

@@ -7,6 +7,7 @@
 
 4. GitHub relance ce contrôle à chaque publication (onglet Actions), après la mise en ligne : il prévient, il ne bloque pas.
 5. Démarrage : `coach()` et `render()` ne sont lancés qu'une fois, dans le dernier `<script>`. Ne pas les rappeler à la fin de chaque couche.
+7. Fiche coureur : `fiche()` recalcule tout depuis `rides` ; les notes ne sont jamais enregistrées. `plan.prov` garde les sorties mesurées par le téléphone tant que leur FIT n'est pas importé.
 6. Zones et plafonds cardio : tout part de `seuil()`.
 
 ## Fichiers
@@ -15,7 +16,6 @@
 | `index.html` | toute l'application (couches `<script>` successives : une fonction redéfinie plus bas remplace la précédente) |
 | `sw.js` | fonctionnement sans réseau |
 | `vendor/` | Leaflet 1.9.4 (affichage de la carte) |
-| `commentateur.html`, `voix-worker.js`, `piper.js` | commentaire de sortie avec voix |
 | `aide-cle.html` | créer la clé de sauvegarde |
 
 ## En cas de panne
@@ -29,10 +29,8 @@
 | Pas de météo | service Open-Meteo |
 | Carte hors connexion impossible à préparer | service Overpass (`overpass-api.de`), réessayer plus tard |
 | Fond de carte absent | service de tuiles ; le tracé et le guidage restent disponibles |
-| Voix du commentateur absente | sites externes : cdnjs, jsDelivr, Hugging Face |
 | Une nouveauté casse tout | revenir à la version précédente avec `git revert` |
 
 ## Sécurité
 La clé de sauvegarde reste dans le téléphone, limitée au seul dépôt privé. Les pages refusent tout script
-venant d'un autre site (règle `Content-Security-Policy`). Le code de voix externe tourne à part
-(`voix-worker.js`), sans accès à l'endroit où la clé est rangée.
+venant d'un autre site (règle `Content-Security-Policy`).

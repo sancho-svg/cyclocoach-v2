@@ -150,9 +150,33 @@ with sync_playwright() as p:
     if os.environ.get('CAPTURE'):
         g.evaluate("view('s');document.getElementById('libre').scrollIntoView({block:'center'})"); g.screenshot(path=os.environ['CAPTURE'])
 
-    c = ctx.new_page(); e2 = []; c.on('pageerror', lambda e: e2.append(str(e))); c.route('**/*', filtre)
-    c.goto(base + 'commentateur.html'); c.wait_for_timeout(1000)
-    controle('page commentateur sans erreur', not e2, e2)
+    # --- fiche coureur : progression réelle visible, baisse visible, aucune double prise en compte
+    FAB = """(gain)=>{const v=[rides,plan.prov,plan.renfo];plan.prov=[];const n=Date.now()/1000;rides=Array.from({length:40},(_,i)=>{const k=1+gain*i/39,h=145,W=.03*(h-60)*k,V=W/(9.81*.066)*3600*.06,vp=7*k**.4;
+      const c=CL.map(()=>({t:0,d:0,up:0,cad:0,ct:0,hr:0,ht:0}));c[1]={t:1200,d:1200*vp,up:0,cad:1200*88,ct:1200,hr:1200*130,ht:1200};
+      return{start:Math.round(n-(39-i)*3*86400-3600),an:AN,name:'x.fit',dist:40000,time:6000,gain:500,indoor:false,cad:90,ct:1,hr:135,ht:1,z:[1,1,1,1,1],hh:{},c,cl:[{a:[45,1],b:[45,1],l:2000,g:120,t:Math.round(120/V*3600),h,c:80,r:25}]}});fiCache=null;
+      const F=fiche(),e=F.E.at(-1),avant=JSON.stringify(e.v);rides=[...rides];fiCache=null;const meme=JSON.stringify(fiche().E.at(-1).v)===avant;[rides,plan.prov,plan.renfo]=v;fiCache=null;return{m:e.v[0],p:e.v[2],g:e.g,d:e.d[0],cat:e.cat,meme}}"""
+    a, b, c = g.evaluate(FAB, 0.4), g.evaluate(FAB, 0), g.evaluate(FAB, -0.3)
+    controle('fiche : progrès, stagnation et baisse reconnus', a['m'] > 57 and a['d'] > .1 and abs(b['m'] - 50) < 1 and abs(b['d']) < .05 and c['m'] < 45 and c['d'] < -.1, [a, b, c])
+    controle('fiche : recalcul identique', a['meme'])
+    g.evaluate("delete plan.ficheVue;ouvrirFiche()"); g.wait_for_timeout(300)
+    controle('fiche affichée avec ses 8 notes', g.locator('#fiche .fi-r').count() == 8 and 'NaN' not in g.inner_text('#fiche') and 'undefined' not in g.inner_text('#fiche'), g.inner_text('#fiche')[:300])
+    g.fill('#fi-pre', 'Essai <b>'); g.fill('#fi-an', '1970'); g.click('#fi-ok')
+    controle('identité enregistrée sans risque', 'Essai <b>' in g.inner_text('#fiche h1') and g.evaluate("plan.ident.an") == 1970)
+
+    # --- sortie terminée au téléphone : la fiche bouge tout de suite, puis le FIT prend la place
+    g.evaluate("""async()=>{await openRide(true);document.getElementById('go').click();const t0=Date.now()-1800e3;R.t0=t0;R.track=[];let d=0,a=100;
+      for(let i=0;i<1800;i++){const up=(i/300|0)%2,v=up?4:8;d+=v;a+=up?v*.05:-v*.025;R.track.push([(45+d/111195)*RAD,1*RAD,a+Math.sin(i)*2,d,t0+i*1000,80,up?150:125,null])}R.dist=d;window.T0=Math.floor(t0/1000);finish()}"""); g.wait_for_timeout(500)
+    controle('sortie du téléphone analysée', g.evaluate("plan.prov.length===1&&plan.prov[0].cl.length>=2&&plan.prov[0].gain<260"), g.evaluate("plan.prov.map(p=>[p.cl.length,p.gain,p.dist])"))
+    g.click('#arrivee [data-fermer]'); g.wait_for_timeout(1500)
+    controle('fiche ouverte dès la fin de sortie', g.is_visible('#fiche') and 'Mesuré par le téléphone' in g.inner_text('#fi-bil'))
+    g.wait_for_timeout(9000); n = g.evaluate("fiche().sorties")
+    if os.environ.get('CAPTURE'): g.screenshot(path=os.environ['CAPTURE'].replace('.png', '-fiche.png'), full_page=True)
+    g.locator('#fit').set_input_files({'name': 'Dura.fit', 'mimeType': 'application/octet-stream', 'buffer': fit_fictif(g.evaluate("T0") + 20, 1700)}); g.wait_for_timeout(5000)
+    controle('le FIT remplace la mesure du téléphone, sans doublon', g.evaluate("fiche().sorties") == n and g.evaluate("!fiche().E.at(-1).r.prov"), [n, g.evaluate("fiche().sorties")])
+    g.wait_for_timeout(6000)
+    controle('fiche ouverte après import du FIT', g.is_visible('#fiche'))
+    controle('retransmission retirée', g.locator('[data-tv]').count() == 0 and not os.path.exists(os.path.join(RACINE, 'commentateur.html')))
+
     controle('aucune erreur pendant tout le contrôle', not erreurs, erreurs)
     nav.close()
 print(f'{sum(resultats)}/{len(resultats)} contrôles réussis')

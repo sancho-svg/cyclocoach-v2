@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 88</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 89</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -581,7 +581,7 @@ position=p=>{if(!R)return;const follow=R.follow,view=R.map?.setView;if(R.map&&!f
 const parle1=parle;
 parle=t=>{parle1(t);if(R&&t==='Pense à boire'){const b=$('r-banner');b.textContent='💧 BOIS MAINTENANT';b.hidden=false;setTimeout(()=>{if(b)b.hidden=true},15000)}};
 $('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!R)return;
- if(b.id==='recentre'){R.follow=true;const l=R.track.at(-1);if(l){R.zoom=17;R.map?.setView([l[0]/RAD,l[1]/RAD],17)}}
+ if(b.id==='recentre'){R.follow=true;R.zoom=17;const l=R.track.at(-1);if(R.map){R.map.stop?.();layout();const ll=l?[l[0]/RAD,l[1]/RAD]:R.me?.getLatLng?.();if(ll)R.map.setView(ll,17,{animate:false})}}
  else if(b.id==='cap'){R.cap=!R.cap;R.follow=true;setPref('cyclocoach_cap',R.cap?'1':'0');b.textContent=R.cap?'⬆ Sens de marche':'N Nord en haut';layout()}
  else if(b.id==='go'||b.id==='bcad'||b.id==='bhr')setTimeout(()=>R&&layout(),100)});
 addEventListener('resize',()=>R&&layout());

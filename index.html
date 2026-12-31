@@ -284,7 +284,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 87</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 88</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -455,9 +455,8 @@ tick=function(){if(!R||!R.t0)return;const now=Date.now(),min=(now-R.t0)/6e4,r=R.
   if(m<=25||(m<=35&&R.done.has('a'+t.i)))dire('b');else if(m<=150)dire('a')}
  if(!free&&have&&t){const m=r[t.i][3]-r[R.last][3];if(m<300){turn=`${t.d>0?'↱ À droite':'↰ À gauche'} dans ${Math.round(m/10)*10} m`;}}
  const etat=!range||!cad?0:cad<lo?-1:cad>hi?1:0;if(etat!==R.etat){R.etat=etat;R.depuis=now}
- if(etat&&now-R.depuis>=30000&&now-(R.dit||0)>=120000){R.dit=now;R.corrige=true;parle(`Cible ${lo} à ${hi}. ${etat<0?'Accélère':'Ralentis'}`)}
- else if(!etat&&cad&&R.corrige&&now-R.depuis>=10000){R.corrige=false;parle(`Cible ${lo} à ${hi}. Bien`)}
- let alert='';if(hr&&hr>R.route.hr){alert='Cardio trop haut : ralentis';if(now-(R.hrSaid||0)>30000){R.hrSaid=now;parle(alert)}}
+ annonceCadence(cad,lo,hi,g,now);
+ let alert='';if(hr&&hr>R.route.hr){alert='Attention, fréquence cardiaque trop élevée. Ralentis.';if(now-(R.hrSaid||0)>30000){R.hrSaid=now;parle(alert)}}
  if(min>=R.drink){R.drink+=R.boire||20;parle('Pense à boire')}if(min>=R.eat){R.eat+=45;parle('Pense à manger')}
  $('r-turn').textContent=turn;$('r-target').textContent=range||'–';$('r-order').textContent=order;$('r-cad').textContent=`🔄 ${cad??'–'}   ❤️ ${hr??'–'}`;
  $('r-info').textContent=`${have?(g?`Pente ${fr(g)} %`:'Plat 0 %'):'Pente –'} · ${fr(R.dist/1000,1)} km · ${Math.floor(min)} min${!free&&R.last!==null?` · reste ${fr((r.at(-1)[3]-r[R.last][3])/1000,1)} km`:''}`;$('r-alert').textContent=alert||(now-R.noteAt<10000?R.note:'')};
@@ -484,7 +483,7 @@ async function openVoice(blob){
  const head=new DataView(await blob.slice(0,12).arrayBuffer());
  if(await blob.slice(0,8).text()!=='CCVOICE1')throw 0;
  const n=head.getUint32(8,true),j=JSON.parse(await blob.slice(12,12+n).text());
- VH=Object.fromEntries(j.clips.map(c=>[c.id,[12+n+c.offset,c.bytes]]));VB=blob}
+ VH=Object.fromEntries(j.clips.map(c=>[c.id,[12+n+c.offset,c.bytes]]));VB=await amplifier(blob,Object.values(VH))}
 function next(){if(playing||!queue.length)return;const c=VH[queue.shift()];if(!c)return next();playing=true;
  const u=URL.createObjectURL(VB.slice(c[0],c[0]+c[1],'audio/wav')),a=new Audio(u),done=()=>{URL.revokeObjectURL(u);playing=false;next()};
  a.onended=a.onerror=done;a.play().catch(done)}
@@ -497,7 +496,7 @@ parle=t=>{if(!VH){synth(t);return}
  else if(t==='Hors parcours')play('hors-parcours');
  else if(t==='Parcours retrouvé')play('retour');
  else if(t==='Pense à boire')play('hydratation');
- else if(R?.voice&&(t==='Pense à manger'||t.startsWith('Cardio')))synth(t);
+ else if(R?.voice&&(t==='Pense à manger'||t.startsWith('Attention, fréquence')))synth(t);
  if(R&&/Pense/.test(t)){R.note=t;R.noteAt=Date.now()}};
 const pos0=position;
 position=p=>{const was=R?.off;pos0(p);if(R&&was!==undefined&&was!==R.off)parle(R.off?'Hors parcours':'Parcours retrouvé')};
@@ -661,8 +660,8 @@ tick=function(){tick1();if(!R||!R.t0)return;
    html=`<div class="pct"><b style="background:${teinte(g)}">${fr(g)} %</b><span>${nx?`ensuite <b style="background:${teinte(nx.g)}">${fr(nx.g)} %</b> dans ${Math.round(nx.x/10)*10} m`:'même pente sur 1 km'}</span></div>
    ${(()=>{const T=[],deb=Math.max(0,Math.floor(d0/100)-2)*100,fin=r.at(-1)[3],at=x=>{let k=0;while(k<r.length-1&&r[k][3]<x)k++;const p=r[Math.max(0,k-1)],q=r[k],f=q[3]>p[3]?Math.min(1,Math.max(0,(x-p[3])/(q[3]-p[3]))):0;return p[2]+(q[2]-p[2])*f};
     for(let i=0;i<10;i++){const x0=deb+i*100,L=Math.min(100,fin-x0);if(L<20)break;const p=at(x0),q=at(x0+L);T.push({x0,p,q,g:(q-p)/L*100})}
-    if(!T.length)return'';const lo=Math.min(...T.flatMap(t=>[t.p,t.q])),h=Math.max(30,Math.max(...T.flatMap(t=>[t.p,t.q]))-lo),Y=a=>125-(a-lo)/h*80,px=(d0-deb)/1000*400,py=Y(at(d0));
-    return`<svg class="tranches" viewBox="0 0 400 165">${T.map((t,i)=>{const ici=d0>=t.x0&&d0<t.x0+100;return`<polygon fill="${teinte(t.g)}" opacity="${t.x0+100<=d0?.4:1}" stroke="${ici?'#fff':'#08140f'}" stroke-width="${ici?3:2}" points="${i*40},165 ${i*40},${Y(t.p)} ${i*40+40},${Y(t.q)} ${i*40+40},165"/><text x="${i*40+20}" y="156">${Math.round(t.g)||0}%</text>`}).join('')}<line x1="${px}" x2="${px}" y1="14" y2="142" stroke="#fff" stroke-width="3"/><path d="M${px-10} 2H${px+10}L${px} 18Z" fill="#fff"/><circle cx="${px}" cy="${py}" r="9" fill="#1c7ed6" stroke="#fff" stroke-width="3"/></svg>`})()}`}}
+    if(!T.length)return'';const lo=Math.min(...T.flatMap(t=>[t.p,t.q])),h=Math.max(30,Math.max(...T.flatMap(t=>[t.p,t.q]))-lo),Y=a=>76-(a-lo)/h*46,px=(d0-deb)/1000*400,py=Y(at(d0));
+    return`<svg class="tranches" viewBox="0 0 400 100">${T.map((t,i)=>{const ici=d0>=t.x0&&d0<t.x0+100;return`<polygon fill="${teinte(t.g)}" opacity="${t.x0+100<=d0?.4:1}" stroke="${ici?'#fff':'#08140f'}" stroke-width="${ici?3:2}" points="${i*40},100 ${i*40},${Y(t.p)} ${i*40+40},${Y(t.q)} ${i*40+40},100"/><text x="${i*40+20}" y="94">${Math.round(t.g)||0}%</text>`}).join('')}<line x1="${px}" x2="${px}" y1="12" y2="80" stroke="#fff" stroke-width="3"/><path d="M${px-10} 0H${px+10}L${px} 15Z" fill="#fff"/><circle cx="${px}" cy="${py}" r="9" fill="#1c7ed6" stroke="#fff" stroke-width="3"/></svg>`})()}`}}
  if(el&&el.innerHTML!==html){const vide=!el.innerHTML;el.innerHTML=html;if(vide!==!html)layout()}
  const l=R.track.at(-1);if(R.off&&r.length&&l){let m=1e9,q;for(const p of r){const d=metres(l,p);if(d<m){m=d;q=p}}
   const rel=(cap(l,q)-(R.head||0)+360)%360,f=['⬆','⬈','➡','⬊','⬇','⬋','⬅','⬉'][Math.round(rel/45)%8];
@@ -741,12 +740,12 @@ function noms(map,m){const g=L.layerGroup().addTo(map),lieux=m.places.slice().so
  map.on('moveend zoomend',dessine);dessine()}
 const open6=openRide;
 openRide=async f=>{const k=f?null:choisi;await open6(f);if(!R?.map||!k)return;
- try{const m=await prete(k);if(!m||!R?.map)return;const pane=R.map.createPane('fond');pane.style.zIndex=350;const cv=L.canvas({pane:'fond',padding:.5});
-  const seen=new Set();
-  if(navigator.onLine===false){$('map').style.background='#e9e5da';
+ try{const m=await prete(k);if(!m||!R?.map)return;const pane=R.map.createPane('fond');pane.style.zIndex=150;const cv=L.canvas({pane:'fond',padding:.5});
+   $('map').style.background='#e9e5da';
    for(const[w,name,g,rp]of m.ways.slice().sort((a,b)=>a[0]-b[0]))L.polyline(g,{renderer:cv,interactive:false,color:['#b5a58c','#7d8580','#d28b2c'][w],weight:[2,4,6][w]}).addTo(R.map);
-   noms(R.map,m);
-   $('r-alert').textContent='Carte hors connexion'}}catch(e){}};
+   let etiquettes=false;const nommer=()=>{if(etiquettes||!R?.map)return;etiquettes=true;noms(R.map,m)};
+   R.map.eachLayer?.(l=>l.on?.('tileerror',nommer));
+   if(navigator.onLine===false){nommer();$('r-alert').textContent='Carte hors connexion'}}catch(e){}};
 coach();
 const GRILLE={endu:[91,88,85,82,78,74,70],climb:[91,90,88,86,82,78,74]};
 let grille=type=>{let max=99;return GRILLE[type==='climb'?'climb':'endu'].map((c,i)=>{max=Math.min(max,c+(Number(plan.delta?.[i])||0));return`${max-3}-${max+2}`})};
@@ -868,7 +867,7 @@ function clore(fini){const b=R.bloc,r=R.route.pts,M=MODELES[b.kind];
  if(fini){R.seanceBloc=null;$('r-bloc').hidden=true;layout()}else $('r-bloc').textContent='▶ Relancer le bloc'}
 function bouton(q){if($('r-bloc'))return;$('go').parentElement.insertAdjacentHTML('beforebegin',`<button id="r-bloc" class="p" style="width:100%;margin-bottom:8px">Séance auto : ${MODELES[q.kind].nom.toLowerCase()} ${q.n} × ${fr(q.on/60,q.on%60?1:0)} min</button>`);layout()}
 function suivre(){bouton(R.bloc);const b=R.bloc,M=MODELES[b.kind],now=Date.now(),hr=now-sensors.hrAt<5000?sensors.hr:null,cad=now-sensors.cadAt<3500?sensors.cad:null;
- if(hr>Math.max(165,M.hr+3)){b.haut||=now;if(now-b.haut>=10000){clore(false);R.note=$('r-alert').textContent='Cardio trop haut : bloc arrêté. Récupère.';R.noteAt=now;return}}else b.haut=0;
+ if(hr>Math.max(165,M.hr+3)){b.haut||=now;if(now-b.haut>=10000){clore(false);R.note=$('r-alert').textContent='Fréquence cardiaque trop élevée : bloc arrêté. Récupère.';R.noteAt=now;return}}else b.haut=0;
  if(b.phase==='attente'){const g=gene(M.cote);
   if(g){$('r-target').textContent='Souple';$('r-target').style.color='#fff';$('r-order').textContent=`Effort ${b.i}/${b.n} en attente : ${g}`;$('r-bloc').textContent='⏹ Annuler le bloc';return}
   if(b.i===1){(plan.frac??={})[iso(new Date())]={kind:b.kind,n:b.n,on:b.on,off:b.off};savePlan();const t=`Vise un ressenti de ${M.rpe} sur 10.`;setTimeout(()=>{if(R?.bloc&&R.voice)synth(t)},4000)}
@@ -1026,7 +1025,7 @@ window.indexedDB&&carte();
 #r-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}#r-tiles div{background:#13211b;border-radius:14px;padding:4px;color:#9fb5ab;font-size:.8rem}#r-tiles b{display:block;color:#fff;font-size:10vw;line-height:1.1;font-weight:900}
 #r-tiles .main{grid-column:1/3}#r-tiles .main b{font-size:19vw;line-height:1}
 #ride #panel #r-order.effort{background:#d9651a;border-radius:14px;padding:6px}
-#ride #r-prof svg.tranches{max-height:80px}
+#ride #r-prof svg.tranches{max-height:100px}
 .partir{display:block;width:100%;margin-top:12px;background:#7ee0b4;color:#08140f;border:0;border-radius:16px;padding:16px;font-size:1.3rem;font-weight:800}
 </style>
 <script>
@@ -1059,7 +1058,7 @@ coach();render();
 #r-seance{border-radius:14px;padding:6px;margin:4px 0;background:#13211b}#r-seance.effort{background:#d9651a}#r-seance.recup{background:#1d6fb0}
 #r-seance .seg{font-size:1rem;font-weight:800;letter-spacing:.05em}#r-seance .chrono{font-size:17vw;font-weight:900;line-height:1}#r-seance .next{font-size:.95rem;opacity:.9}
 #r-seance .frise{display:flex;gap:2px;align-items:flex-end;height:30px;margin-top:5px;position:relative}#r-seance .frise i{display:block;border-radius:3px 3px 0 0;min-width:2px}#r-seance .frise u{position:absolute;top:-3px;bottom:0;width:3px;background:#fff}
-#panel.guide #r-prof{display:none}#ride #r-tools button{padding:4px 10px;margin:0;font-size:.9rem}#panel.guide #r-tiles .main b{font-size:13vw}#panel.guide #r-tiles b{font-size:8vw}
+#panel.guide #r-prof svg.tranches{max-height:100px}#panel.guide #r-prof .pct{display:none}#panel.guide #r-seance .chrono{font-size:13vw}#ride #r-tools button{padding:4px 10px;margin:0;font-size:.9rem}#panel.guide #r-tiles .main b{font-size:13vw}#panel.guide #r-tiles b{font-size:8vw}
 </style>
 <script>
 /* v49 : déroulé de séance à l'écran (segment, chrono, suite, frise) et bips avant chaque changement */
@@ -1771,10 +1770,10 @@ ecrire=v=>dbDo('readwrite',s=>v?s.put(v,'encours'):s.delete('encours')).catch(()
 <script>
 /* v80 : les phrases ajoutées à la bibliothèque remplacent la voix du téléphone (qui reste le secours) */
 const parle80=parle;
-parle=t=>{const id=t==='Pense à manger'?'manger':t.startsWith('Cardio trop haut')?'cardio-haut':'';
+parle=t=>{const id=t==='Pense à manger'?'manger':t.startsWith('Attention, fréquence cardiaque')?'cardio-eleve':'';
  if(id&&R&&VH?.[id]){play(id);if(id==='manger'){R.note=t;R.noteAt=Date.now()}return}parle80(t)};
 const synth80=synth;
-synth=t=>{const id=t==='Récupération.'?'recupere':t.startsWith('Cardio trop haut')?'cardio-haut':'';if(id&&R&&VH?.[id])return play(id);synth80(t)};
+synth=t=>{const id=t==='Récupération.'?'recupere':t.startsWith('Attention, fréquence cardiaque')?'cardio-eleve':'';if(id&&R&&VH?.[id])return play(id);synth80(t)};
 </script>
 <script>
 /* v81 : la météo devient une décision (verdict, créneau, tenue, séance adaptée, vent sur le parcours) */
@@ -2021,5 +2020,50 @@ document.addEventListener('click',async e=>{const id=e.target.id;
 setInterval(()=>{carteGH();synchro()},30000);
 addEventListener('online',()=>synchro());document.addEventListener('visibilitychange',()=>{if(document.hidden)synchro()});
 setTimeout(()=>{carteGH();synchro()},1500);
+</script>
+<script>
+/* v88 : retours de la sortie du 31 décembre */
+/* position sur le parcours : le sens du déplacement départage les routes montées puis redescendues */
+locate=(r,pos,last)=>{
+ if(R&&R.capR!==r){R.capR=r;R.pas=[]}
+ const P=R?.pas||[];P.push(pos);if(P.length>60)P.shift();
+ let h=null;for(let i=P.length-2;i>=0;i--)if(metres(P[i],pos)>=15){h=cap(P[i],pos);break}
+ const n=r.length,sens=i=>{let a=i,b=i;while(a>0&&r[i][3]-r[a][3]<8)a--;while(b<n-1&&r[b][3]-r[i][3]<8)b++;return cap(r[a],r[b])};
+ const cherche=(a,b,suivi)=>{let k=a,s=1e9,d=1e9;for(let i=a;i<b;i++){const m=metres(r[i],pos);if(m-s>0)continue;let v=m;
+   if(h!==null&&m<=60&&Math.abs((sens(i)-h+540)%360-180)>100)v+=80;
+   if(suivi){const av=r[i][3]-r[last][3];if(av>150)v+=Math.min(60,(av-150)*.2);else if(av<-60)v+=20}
+   if(v<s){s=v;k=i;d=m}}return[k,d,s]};
+ let x=last===null?cherche(0,Math.min(n,100)):cherche(Math.max(0,last-10),Math.min(n,last+60),true);
+ /* un bref écart du GPS ne doit pas faire sauter vers un autre passage du parcours */
+ if(x[1]>60){const y=cherche(0,n,last!==null);if(y[1]<60||x[1]>y[1]+200){
+   const loin=last!==null&&Math.abs(r[y[0]][3]-r[last][3])>1000;if(R)R.dehors=(R.dehors||0)+1;
+   if(!loin||(R?.dehors||0)>=8)x=y}}
+ else if(R)R.dehors=0;
+ return[x[0],x[1]]};
+/* cadence : annoncer quand un seul changement de pignon ramène dans la cible (44/28, cassette 11-36) */
+const CASSETTE=[11,12,13,14,15,17,19,21,24,28,32,36],ROUE=2.13;
+function braquet(cad){const t=R.track,b=t.at(-1);if(!b||!cad)return null;let i=t.length-1;while(i>0&&b[4]-t[i][4]<6000)i--;
+ const s=(b[4]-t[i][4])/1000;if(s<3||Date.now()-b[4]>8000)return null;const v=(b[3]-t[i][3])/s,x=v/(cad/60)/ROUE;let best=null;
+ for(const[av,a,z]of[[44,0,11],[28,4,12]])for(let k=a;k<z;k++){const e=Math.abs(Math.log(av/CASSETTE[k]/x));if(!best||e<best.e)best={e,av,k}}
+ return best&&best.e<.15?{...best,v}:null}
+function seuilsCadence(lo,hi,q){
+ const dents=q?CASSETTE[q.k]:null;
+ const facile=q?(q.k<11?CASSETTE[q.k+1]/dents:null):1.1,dur=q?(q.k>0?dents/CASSETTE[q.k-1]:null):1.1;
+ return[facile?Math.min(lo-1,Math.floor(hi/facile)):null,dur?Math.max(hi+1,Math.ceil(lo*dur)):null]}
+function annonceCadence(cad,lo,hi,g,now){
+ if(!cad||!lo||g<=-3){R.hors=0;return}
+ if(cad>=lo&&cad<=hi){R.hors=0;R.dedans||=now;if(R.corrige&&now-R.dedans>=5000){R.corrige=0;R.dit=0;parle(`Cible ${lo} à ${hi}. Bien`)}return}
+ R.dedans=0;const q=braquet(cad);if(q&&q.v<2.2){R.hors=0;return}
+ const[bas,haut]=seuilsCadence(lo,hi,q),sens=bas!==null&&cad<=bas?-1:haut!==null&&cad>=haut?1:0;
+ if(!sens){R.hors=0;return}
+ if(R.horsSens!==sens){R.horsSens=sens;R.hors=now}R.hors||=now;
+ if(now-R.hors>=4000&&(R.corrige!==sens||now-(R.dit||0)>=45000)){R.corrige=sens;R.dit=now;parle(`Cible ${lo} à ${hi}. ${sens<0?'Accélère':'Ralentis'}`)}}
+/* voix d'Antoine plus forte : amplification des enregistrements, crêtes adoucies */
+async function amplifier(blob,clips){try{const buf=await blob.arrayBuffer(),v=new DataView(buf);
+ for(const[debut,taille]of clips){let p=debut+12;while(p+8<=debut+taille){const nom=v.getUint32(p),n=v.getUint32(p+4,true);
+   if(nom===0x64617461){for(let i=p+8;i+1<Math.min(p+8+n,debut+taille);i+=2){let x=v.getInt16(i,true)/32768*2.8;const a=Math.abs(x);
+      if(a>.6)x=Math.sign(x)*(.6+.38*Math.tanh((a-.6)/.38));v.setInt16(i,Math.round(x*32767),true)}break}
+   p+=8+n+(n&1)}}
+ return new Blob([buf])}catch(e){console.error(e);return blob}}
 </script>
 </body></html>

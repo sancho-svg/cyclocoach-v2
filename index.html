@@ -289,7 +289,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 101</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 102</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -629,6 +629,7 @@ bilanCard=()=>{const r=rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).at(-1);if
  const bloc=(t,l,vide)=>`<h3>${t}</h3>${l.length?`<ul>${l.map(y=>`<li>${y}</li>`).join('')}</ul>`:`<p class="m">${vide}</p>`}`;
  const resume=s?(rate.length?'Une partie des objectifs n’a pas été atteinte.':mieux.length?'Séance en bonne partie réussie, avec des points à travailler.':'Séance réussie.'):'Aucune séance n’était enregistrée ce jour-là : je compare la sortie du '+dj(r.start)+' avec tes sorties '+entre(past)+'.';
  return`<div class="vs card2" id="bilanS"><h2>Compte rendu du ${date(r)}</h2><p>Tu as roulé ${fr(km,1)} km avec ${fr(r.gain)} m de D+ en ${dur(r.time)}, à ${fr(km/r.time*3600,1)} km/h${hr?` et ${fr(hr)} bpm de moyenne`:''}. <span class="verd">${resume}</span></p>
+ ${typeof commentaireBloc==='function'?commentaireBloc(d):''}
  ${bloc('✅ Réussi',ok,'Rien de net à signaler.')}${bloc('🎯 À améliorer',mieux,'Rien de particulier.')}${s?bloc('❌ Non atteint',rate,'Rien : tout ce qui était mesurable est atteint ou proche.'):''}
  <details${x?'':' open'}><summary>Mon ressenti${x?` : effort ${Number(x.e)}/10`:''}</summary>${sel('r-e','Effort sur 10',[...Array(10)].map((_,i)=>i+1),x?x.e-1:4)}${sel('r-d','Douleurs',['Aucune','Légères','Fortes'],x?.d??0)}<button id="rok" data-d="${d}" class="p">Enregistrer</button></details></div>`};
 const coach9=coach;
@@ -2242,5 +2243,26 @@ document.addEventListener('visibilitychange',()=>{if(RF&&!RF.fini){if(document.h
   else div.innerHTML=`<details><summary>Grille de cadence : inchangée après cette sortie</summary>${tab}</details>${attente?'<p class="m">Elle sera revue quand tu auras noté ton ressenti.</p>':''}`;
   const ou=b.querySelector(':scope>details');ou?b.insertBefore(div,ou):b.append(div)}
  new MutationObserver(carteGrille).observe($('coach'),{childList:true,subtree:true});carteGrille()}
+</script>
+<script>
+/* v102 : commentaire du fractionné ou du bloc dans le compte rendu de la sortie */
+function commentaireBloc(d){const b=(plan.blocs||{})[d];if(!b?.reps?.length)return'';
+ const M=MODELES[b.kind],moy=k=>{const v=b.reps.map(r=>r[k]).filter(x=>x>0);return v.length?sum(v,x=>x)/v.length:0},hr=moy('hr'),cad=moy('cad'),vit=moy('kmh'),v=M.cote?moy('vam'):0,L=[];
+ L.push(`${b.reps.length} répétition${b.reps.length>1?'s':''} sur ${b.n}, ${mmss(Math.round(moy('s')))}${b.reps.length>1?' chacune en moyenne':''}, à ${fr(vit,1)} km/h.`);
+ if(hr)L.push(`<b>Cœur ${fr(hr)} bpm</b> (${fr(hr/175*100)} % de ta FC max) : ${hr>M.hr?`au-dessus des ${M.hr} bpm prévus, pars un peu moins fort la prochaine fois.`:hr<M.hr-15?`bien sous les ${M.hr} bpm prévus, tu avais de la marge.`:`sous les ${M.hr} bpm prévus, effort bien dosé.`}`);
+ const pente=v&&vit?v/(vit*10):0,prevu=M.cad?`${M.cad[0]}-${M.cad[1]}`:pente>=1?(plan.seances||{})[d]?.cad?.[cls(pente)-1]:null;
+ if(cad&&prevu){const[a,z]=prevu.split('-').map(Number);L.push(`<b>Cadence ${fr(cad)} tr/min</b>, pour ${prevu} prévus : ${cad>z+1?`tu as mouliné plus que prévu${hr&&hr<=M.hr?', et ton cœur est resté sous la limite':''}.`:cad<a-1?'tu as tourné moins vite que prévu, prends un braquet plus petit.':'dans la cible.'}`)}
+ else if(cad)L.push(`<b>Cadence ${fr(cad)} tr/min</b>.`);
+ if(v)L.push(`<b>VAM ${fr(v)} m/h</b> sur environ ${fr(pente,1)} % de pente${hr?`, soit ${fr(v/60/hr*100,2)} m montés pour 100 battements`:''}.`);
+ if(b.reps.length>1){const x=b.reps[0],z=b.reps.at(-1),k=M.cote?'vam':'kmh';if(x[k]&&z[k]){const e=(z[k]/x[k]-1)*100;L.push(`Régularité : ${Math.abs(e)<5?'dernière répétition au niveau de la première.':e>0?`dernière répétition ${fr(e)} % plus forte que la première.`:`dernière répétition ${fr(-e)} % moins forte que la première.`}`)}}
+ const p=bilans().filter(x=>x.kind===b.kind&&x.d<d&&x.reps.length).at(-1);
+ if(p){const m=k=>sum(p.reps,r=>r[k]||0)/p.reps.length;L.push(`La fois précédente, le ${dj(new Date(p.d+'T12:00:00')/1000)} : ${fr(m('hr'))} bpm, ${fr(m('kmh'),1)} km/h${M.cote?`, ${fr(m('vam'))} m/h`:''}.`)}
+ else L.push(b.kind==='reference'&&v?`C’est ton premier repère. Au prochain test, sur la même côte, vise ${fr(v*1.03)} m/h au même cardio.`:'C’est le premier de ce type : les suivants se compareront à lui.');
+ const e=+(plan.ressenti||{})[d]?.e;if(e&&e<=M.rpe-2)L.push(`Tu as noté la sortie ${e}/10 et l’effort visait ${M.rpe}/10 : tu peux appuyer un peu plus, sans dépasser ${M.hr} bpm.`);
+ return`<div id="com-bloc"><h3>⏱ ${M.nom} du ${dj(b.reps[0].t||new Date(d+'T12:00:00')/1000)}</h3><ul>${L.map(x=>`<li>${x}</li>`).join('')}</ul></div>`}
+/* le commentaire reste visible : il sort de la partie repliée du compte rendu */
+{const montrer=()=>{const b=$('bilanS'),x=$('com-bloc');if(!b||!x||x.parentElement===b)return;const ou=b.querySelector(':scope>details');ou?b.insertBefore(x,ou):b.append(x)};
+ new MutationObserver(montrer).observe($('coach'),{childList:true,subtree:true});montrer()}
+if(rides.length){coach();render()}
 </script>
 </body></html>

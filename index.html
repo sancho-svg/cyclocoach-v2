@@ -294,7 +294,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 105</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 106</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1175,9 +1175,9 @@ function montees(rec){
   const L=P[haut].d-P[s].d,G=alt[haut]-alt[s];if(L<400||G<20||G/L<.03)return;
   let t=0,h=0,ht=0,c=0,ct=0;for(let j=s+1;j<=haut;j++){const q=P[j],dt=q.t-P[j-1].t;if(!(dt>0&&dt<=10)||(q.d-P[j-1].d)/dt<=.8)continue;t+=dt;if(q.h){h+=q.h*dt;ht+=dt}if(q.c>0){c+=q.c*dt;ct+=dt}}
   if(t<60)return;const r5=x=>+x.toFixed(5);
-  /* r : battements perdus dans la minute qui suit le sommet, si le cœur était assez haut */
-  let r;const u=P.findIndex((q,j)=>j>haut&&q.t>=P[haut].t+60);if(u>0&&P[u].t<=P[haut].t+70&&P[haut].h>=.8*seuil()&&P[u].h)r=P[haut].h-P[u].h;
-  out.push({...(r>0?{r}:{}),a:[r5(P[s].la),r5(P[s].lo)],b:[r5(P[haut].la),r5(P[haut].lo)],l:Math.round(L),g:Math.round(G),t:Math.round(t),h:ht?Math.round(h/ht):0,c:ct?Math.round(c/ct):0})};
+  /* r : battements perdus dans la minute qui suit le sommet, h1 : cardio au sommet. Seulement si le cœur était haut et que la route redescend */
+  let r;const u=P.findIndex((q,j)=>j>haut&&q.t>=P[haut].t+60);if(u>0&&P[u].t<=P[haut].t+70&&P[haut].h>=.85*seuil()&&P[u].h&&alt[u]<alt[haut]-2)r=P[haut].h-P[u].h;
+  out.push({...(r>0?{r,h1:P[haut].h}:{}),a:[r5(P[s].la),r5(P[s].lo)],b:[r5(P[haut].la),r5(P[haut].lo)],l:Math.round(L),g:Math.round(G),t:Math.round(t),h:ht?Math.round(h/ht):0,c:ct?Math.round(c/ct):0})};
  for(let i=1;i<P.length;i++){
   if(alt[i]>alt[haut])haut=i;
   if(alt[haut]-alt[i]>10||P[i].d-P[haut].d>300){garder();bas=haut=i}
@@ -1413,7 +1413,7 @@ $('coach').addEventListener('click',e=>{const k=e.target.closest('[data-renfo]')
 <script>
 /* v61 : les fichiers FIT restent dans le téléphone ; une nouveauté d'analyse les relit toute seule.
    AN = version de l'analyse : à augmenter quand le résumé d'une sortie gagne une information. */
-const AN=3;let gardes=new Set(),gardeEtat='';
+const AN=4;let gardes=new Set(),gardeEtat='';
 const analyse61=analyse;analyse=(fit,name)=>{const r=analyse61(fit,name);r.an=AN;return r};
 const cleFit=t=>'fit:'+Math.round(t);
 async function inventaire(){try{gardes=new Set((await dbDo('readonly',s=>s.getAllKeys())).filter(k=>String(k).startsWith('fit:')))}catch(e){}}
@@ -1429,7 +1429,7 @@ async function relire(){const l=rides.filter(r=>r.an!==AN&&gardes.has(cleFit(r.s
   try{const x=await dbDo('readonly',s=>s.get(cleFit(r.start))),i=rides.findIndex(q=>q.start===r.start);
    if(i>=0){rides[i]=analyse(parseFit(x.b),x.nom);n++;if(n%20===0)store()}}catch(e){}
   await new Promise(ok=>setTimeout(ok))}
- if(l.length>5)$('msg').textContent='Historique à jour.';
+ if(l.length>5){$('msg').textContent='Historique à jour.';setTimeout(()=>{if($('msg').textContent==='Historique à jour.')$('msg').textContent=''},6000)}
  if(n){store();render();view(document.body.dataset.v||'s')}return n}
 const coach61=coach;coach=()=>{coach61();if(!rides.length)return;const n=rides.filter(r=>gardes.has(cleFit(r.start))).length;
  const sans=rides.filter(r=>!gardes.has(cleFit(r.start))),avant=sans.filter(manuelle).length,reste=sans.filter(r=>!manuelle(r));
@@ -2291,7 +2291,8 @@ function fiMesures(r,liste){const M=Array(8).fill(null);if(r.indoor||r.dist<1000
  if(r.fin&&r.time>=5400&&r.fin.c1&&r.fin.c3){const f=r.fin,D=Math.max(...liste.filter(q=>!q.indoor&&q.start<=r.start&&q.start>r.start-42*86400).map(q=>q.time))/3600,q=f.c3/f.c1/(f.h1&&f.h3?f.h3/f.h1:1);
   M[3]={x:D**.6*q**2,t:`Cadence ${f.c1} au début, ${f.c3} à la fin${f.h1?` ; cœur ${f.h1} puis ${f.h3} bpm`:''} ; plus longue sortie sur 6 semaines : ${dur(D*3600)}`}}
  m=cote(C.filter(c=>c.t>=120&&c.h>=S*.92),W);if(m)M[4]={x:m.x,t:'Près de ton seuil : '+m.t};
- const R6=(r.cl||[]).map(c=>c.r).filter(x=>x>=5);if(R6.length)M[5]={x:fiMed(R6),t:`Ton cœur perd ${fr(fiMed(R6))} battements dans la minute après le sommet`};
+ /* un cœur parti de plus haut perd forcément plus de battements : on compare la part perdue, pas le nombre */
+ const R6=(r.cl||[]).filter(c=>c.r>=3&&c.h1>100);if(R6.length)M[5]={x:fiMed(R6.map(c=>c.r/(c.h1-90))),t:`Après tes sommets, ton cœur passe de ${fr(fiMed(R6.map(c=>c.h1)))} à ${fr(fiMed(R6.map(c=>c.h1-c.r)))} bpm en une minute, à cardio de départ comparable`};
  let t=0,y=0,c0=0;for(let k=1;k<8;k++){const q=r.c[k];if(q?.ct>=60){t+=q.ct;y+=q.cad/GRILLE.climb[k-1];c0+=q.cad}}if(t>=900)M[6]={x:y/t,t:`Cadence moyenne ${fr(c0/t)} tr/min, hors descentes`};
  return M}
 /* sorties enregistrées par le téléphone et pas encore remplacées par leur FIT */
@@ -2313,9 +2314,10 @@ function fiche(){const P=fiProv(),cle=[rides.length,rides.at(-1)?.start,rides.fi
  return fiCache={cle,E,n90,sorties:L.filter(r=>r.dist>=1000).length,L:V,J}}
 const fiSens=(x,s=.05)=>x>=s?'up':x<=-s?'dn':'st',fiTxt=x=>{const s=fiSens(x);return s==='st'?'▶ stable':`${s==='up'?'▲ +':'▼ −'}${fr(Math.abs(x),1)}`};
 /* objectif du moment : la note la plus basse que l'on peut travailler ; gardé 30 jours ou jusqu'à réussite */
-function fiObjectif(){const F=fiche(),e=F.E.at(-1);if(!e)return null;let o=plan.objFiche;const auj=iso(new Date());
+function fiObjectif(){const F=fiche(),e=F.E.at(-1);if(!e)return null;let o=plan.objFiche;if(o&&!FI[o.k].seance)o=null;/* un objectif doit pouvoir se travailler en séance */
+ const auj=iso(new Date());
  if(o&&e.v[o.k]!==null&&e.v[o.k]>=o.vers&&!o.ok){o.ok=auj;savePlan()}
- if(!o||e.v[o.k]===null||o.fin<auj||(o.ok&&o.ok<auj)){const l=[0,1,2,3,4,5,6].filter(k=>e.v[k]!==null&&F.n90[k]>=3).sort((a,b)=>e.v[a]-e.v[b]);if(!l.length)return null;
+ if(!o||e.v[o.k]===null||o.fin<auj||(o.ok&&o.ok<auj)){const l=[0,1,2,3,4,6].filter(k=>e.v[k]!==null&&F.n90[k]>=3).sort((a,b)=>e.v[a]-e.v[b]);if(!l.length)return null;
   const k=l.find(k=>k!==(o?.ok?o.k:-1))??l[0];o=plan.objFiche={k,de:Math.floor(e.v[k]),vers:Math.floor(e.v[k])+2,fin:iso(new Date(Date.now()+30*DAY))};savePlan()}
  return o}
 const choisirType105=choisirType;

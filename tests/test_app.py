@@ -153,10 +153,11 @@ with sync_playwright() as p:
     # --- fiche coureur : progression réelle visible, baisse visible, aucune double prise en compte
     FAB = """(gain)=>{const v=[rides,plan.prov,plan.renfo];plan.prov=[];const n=Date.now()/1000;rides=Array.from({length:40},(_,i)=>{const k=1+gain*i/39,h=145,W=.03*(h-60)*k,V=W/(9.81*.066)*3600*.06,vp=7*k**.4;
       const c=CL.map(()=>({t:0,d:0,up:0,cad:0,ct:0,hr:0,ht:0}));c[1]={t:1200,d:1200*vp,up:0,cad:1200*88,ct:1200,hr:1200*130,ht:1200};
-      return{start:Math.round(n-(39-i)*3*86400-3600),an:AN,name:'x.fit',dist:40000,time:6000,gain:500,indoor:false,cad:90,ct:1,hr:135,ht:1,z:[1,1,1,1,1],hh:{},c,cl:[{a:[45,1],b:[45,1],l:2000,g:120,t:Math.round(120/V*3600),h,c:80,r:25}]}});fiCache=null;
-      const F=fiche(),e=F.E.at(-1),avant=JSON.stringify(e.v);rides=[...rides];fiCache=null;const meme=JSON.stringify(fiche().E.at(-1).v)===avant;[rides,plan.prov,plan.renfo]=v;fiCache=null;return{m:e.v[0],p:e.v[2],g:e.g,d:e.d[0],cat:e.cat,meme}}"""
+      return{start:Math.round(n-(39-i)*3*86400-3600),an:AN,name:'x.fit',dist:40000,time:6000,gain:500,indoor:false,cad:90,ct:1,hr:135,ht:1,z:[1,1,1,1,1],hh:{},c,cl:[{a:[45,1],b:[45,1],l:2000,g:120,t:Math.round(120/V*3600),h,c:80,r:Math.round((160-20*i/39-95)*.487),h1:160-20*i/39}]}});fiCache=null;
+      const F=fiche(),e=F.E.at(-1),avant=JSON.stringify(e.v);rides=[...rides];fiCache=null;const meme=JSON.stringify(fiche().E.at(-1).v)===avant;[rides,plan.prov,plan.renfo]=v;fiCache=null;return{r:e.v[5],m:e.v[0],p:e.v[2],g:e.g,d:e.d[0],cat:e.cat,meme}}"""
     a, b, c = g.evaluate(FAB, 0.4), g.evaluate(FAB, 0), g.evaluate(FAB, -0.3)
     controle('fiche : progrès, stagnation et baisse reconnus', a['m'] > 57 and a['d'] > .1 and abs(b['m'] - 50) < 1 and abs(b['d']) < .05 and c['m'] < 45 and c['d'] < -.1, [a, b, c])
+    controle('fiche : récupération jugée à cardio de départ comparable', abs(b['r'] - 50) < 2.5, b)
     controle('fiche : recalcul identique', a['meme'])
     g.evaluate("delete plan.ficheVue;ouvrirFiche()"); g.wait_for_timeout(300)
     controle('fiche affichée avec ses 8 notes', g.locator('#fiche .fi-r').count() == 8 and 'NaN' not in g.inner_text('#fiche') and 'undefined' not in g.inner_text('#fiche'), g.inner_text('#fiche')[:300])

@@ -289,7 +289,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 100</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 101</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -696,11 +696,11 @@ function efficacite(cut=Date.UTC(2025,7,25)/1000){const out=[],src=rides.filter(
    for(const[b,v]of e){const a=B[b]??=[0,0,0,0,0];(a.d??=[]).push(r.start);v.forEach((x,i)=>a[i]+=x);if(e.length>1&&ref>0){a[3]+=v[1]/v[2]/ref*v[0];a[4]+=v[0]}}}
   /* rdt : ce qui est affiché, divisé par le cardio affiché ; la coupe va au plus haut, parmi les plages roulées 30 min au moins */
   const L=Object.entries(B).filter(([,v])=>v[0]>=600).map(([b,v])=>({b:+b,d:v.d,t:v[0],vam:v[1]/v[0]*u,hr:v[2]/v[0],idx:v[4]?v[3]/v[4]:1,rdt:v[1]/v[2]}));
-  if(!L.length)continue;const C=k?L.filter(x=>x.t>=1800).sort((a,b)=>b.rdt-a.rdt):[],top=C.length>1?C[0]:null;
+  if(!L.length)continue;const C=k?[...L].sort((a,b)=>b.rdt-a.rdt):[],top=C[0]||null;
   const moyen=sum(L,x=>x.idx*x.t)/sum(L,x=>x.t);
   /* la grille n’est modifiée que si la comparaison sortie par sortie confirme la coupe */
   const sien=L.length>1?[...L].sort((a,b)=>b.idx-a.idx)[0]:null;
-  out[k]={L,top,second:top?C[1]:null,best:top&&sien.b===top.b&&sien.idx/moyen>=1.03&&top.t>=1800&&top.vam>=sum(L,x=>x.vam*x.t)/sum(L,x=>x.t)&&top.b>=60&&top.b<=96?top:null}}
+  out[k]={L,top,second:top?C[1]:null,best:top&&sien?.b===top.b&&sien.idx/moyen>=1.03&&top.t>=1800&&top.vam>=sum(L,x=>x.vam*x.t)/sum(L,x=>x.t)&&top.b>=60&&top.b<=96?top:null}}
  return out}
 const plage=b=>`${b-3}-${b+2}`;
 const sessions0=sessions;
@@ -720,12 +720,12 @@ function effBloc(){const from=debutPeriode(period),E=efficacite(from),T=efficaci
  const unite=k=>k<2?'m parcourus par battement':'m montés pour 100 battements';
  const dit=(y,k)=>fr(score(y,k),2);
  const corps=E.map((x,k)=>{if(!x)return'';const max=Math.max(...x.L.map(z=>score(z,k)));
-  const lignes=x.L.sort((a,b)=>a.b-b.b).map(y=>{const peu=y.t<1800;return`<div class="m"${peu?' style="opacity:.6"':''}>${x.top?.b===y.b?'🏆 ':''}<b>${plage(y.b)} tr/min</b> : ${k<2?fr(y.vam,1)+' km/h':fr(y.vam)+' m/h'} à ${fr(y.hr)} bpm, ${fr(y.t/60)} min${k?`<br>${peu?'Moins de 30 min : non classé':`<b>${dit(y,k)}</b> ${unite(k)}`}`:''}</div>${k&&!peu?`<div class="bar" style="width:${Math.max(5,score(y,k)/max*100)}%"></div>`:''}`}).join('');
+  const lignes=x.L.sort((a,b)=>a.b-b.b).map(y=>{const peu=y.t<1800;return`<div class="m">${x.top?.b===y.b?'🏆 ':''}<b>${plage(y.b)} tr/min</b> : ${k<2?fr(y.vam,1)+' km/h':fr(y.vam)+' m/h'} à ${fr(y.hr)} bpm, ${fr(y.t/60)} min${k?`<br><b>${dit(y,k)}</b> ${unite(k)}${peu?' (peu roulé)':''}`:''}</div>${k?`<div class="bar" style="width:${Math.max(5,score(y,k)/max*100)}%"></div>`:''}`}).join('');
   let fin;
   if(!k)fin='Pas de coupe en descente : la vitesse dépend surtout de la pente, pas de ton pédalage.';
-  else if(!x.top)fin='Pas assez de plages roulées 30 min pour comparer.';
+  else if(!x.second)fin=`🏆 ${plage(x.top.b)} tr/min : seule plage assez roulée sur cette pente, sans autre à comparer.`;
   else{const ecart=(x.top.rdt/x.second.rdt-1)*100;
-   fin=`🏆 ${plage(x.top.b)} tr/min : le plus de mètres par battement. ${ecart<2?`Mais ${plage(x.second.b)} fait presque pareil : considère-les à égalité. `:''}${T[k]?.best?.b===x.top.b&&!plan.noEff&&!plan.fige?'Utilisé dans la grille du coach, à essayer prudemment.':'La grille du coach ne change pas.'}`}
+   fin=`🏆 ${plage(x.top.b)} tr/min : le plus de mètres par battement. ${x.top.t<1800?'Résultat sur moins de 30 min : à confirmer. ':''}${ecart<2?`Mais ${plage(x.second.b)} fait presque pareil : considère-les à égalité. `:''}${T[k]?.best?.b===x.top.b&&!plan.noEff&&!plan.fige?'Utilisé dans la grille du coach, à essayer prudemment.':'La grille du coach ne change pas.'}`}
   return`<div class="card2"><h3>${k<2?CL[k]:'Pente '+CL[k]}</h3>${lignes}<p>${fin}</p></div>`}).join('');
  return`<h2>Ton efficacité par pente</h2><p><b>${lus} sorties sur ${per.length}</b> analysées sur la période${per.length?' ('+entre(per)+')':''}.${manuels?` ${manuels} saisies manuelles sans cadence.`:''}${per.length-lus-manuels>0?' Réimporte les FIT manquants.':''}</p><p class="m">🏆 = la plage qui te fait avancer ou monter le plus pour chaque battement de cœur. Une VAM plus haute obtenue avec un cœur nettement plus haut peut donc ne pas avoir la coupe. Attention : ces moyennes mélangent des jours différents (forme, poids, vent). Sur 1 ou 3 mois, la comparaison est plus juste que depuis août 2025.</p>${corps||'<p>Réimporte tes FIT pour lancer cette analyse (10 min minimum par plage).</p>'}`}
 const render2=render;render=()=>{render2();if(rides.length)$('out').insertAdjacentHTML('afterbegin',effBloc())};

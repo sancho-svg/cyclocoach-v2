@@ -162,6 +162,10 @@ with sync_playwright() as p:
     REG = """()=>{const v=[rides,plan.prov,plan.renfo];plan.prov=[];plan.renfo={};const n=Math.floor(Date.now()/1000)-3600,J=[];for(let i=90;i>30;i-=2)J.push(i);J.push(5,3,0);
       rides=J.map(i=>({start:n-i*86400,an:AN,name:'x.fit',dist:30000,time:4000,gain:100,indoor:false,cad:1,ct:1,hr:1,ht:1,z:[1,1,1,1,1],c:CL.map(()=>({t:0,d:0,up:0,cad:0,ct:0,hr:0,ht:0}))}));fiCache=null;const D=fiche().E.map(e=>e.d[7]);[rides,plan.prov,plan.renfo]=v;fiCache=null;return[D.at(-1),Math.min(...D),Math.max(...D)]}"""
     z = g.evaluate(REG); controle('fiche : régularité sans chute brutale', z[0] >= 0 and z[1] >= -1 and .1 < z[2] <= 1, z)
+    TRAV = """()=>{const f=(plat,vp,mont,pente,vm)=>{const c=CL.map(()=>({t:0,d:0,up:0}));c[1]={t:plat/vp,d:plat,up:0};if(mont)c[4]={t:mont/pente/vm,d:mont/pente,up:mont};return fiKm(fiTravail({c,gain:mont}))};
+      return{base:f(50000,25/3.6,0),vite:f(50000,30/3.6,0),lent:f(50000,20/3.6,0),cote:f(50000,25/3.6,500,.05,12/3.6)}}"""
+    t = g.evaluate(TRAV); print('      km de plat équivalents', {k: round(v, 1) for k, v in t.items()})
+    controle('endurance : distance, dénivelé et durée comptent ensemble', abs(t['base'] - 50) < .1 and t['lent'] < 50 < t['vite'] and 75 < t['cote'] < 90, t)
     controle('fiche : recalcul identique', a['meme'])
     g.evaluate("delete plan.ficheVue;ouvrirFiche()"); g.wait_for_timeout(300)
     controle('fiche affichée avec ses 8 notes', g.locator('#fiche .fi-r').count() == 8 and 'NaN' not in g.inner_text('#fiche') and 'undefined' not in g.inner_text('#fiche'), g.inner_text('#fiche')[:300])

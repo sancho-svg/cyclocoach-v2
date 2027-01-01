@@ -195,6 +195,25 @@ with sync_playwright() as p:
     controle('explication affichée', '1 minute, 2 minutes, 3 minutes' in g.inner_text('#gl-f')); g.click('#gl-f [data-gx]')
     controle('explication refermée', g.locator('#gl-f').count() == 0); g.evaluate("document.getElementById('essai').remove()")
 
+    # --- préparation des montées : 1 km plat, 800 m à 6 %, 1 km plat ; position avancée à vitesse constante
+    MONTEE = """async(o)=>{await openRide(true);const pts=[];for(let d=0;d<=2800;d+=10)pts.push([(45+d/111195)*RAD,1*RAD,d<1000?100:d<1800?100+(d-1000)*.06:148,d]);
+      const dit=[],ds=synth,dp=parle,vraiNow=Date.now;let T=vraiNow();Date.now=()=>T;synth=t=>dit.push([Math.round(pos),t]);parle=t=>dit.push([Math.round(pos),t]);let pos=o.de,cible='';
+      if(!o.libre){R.route={...R.route,pts};R.last=0}R.route.cad=['88-93','84-89','82-87','80-85','76-81','72-77','68-73'];R.t0=T-20*6e4;R.drink=1e9;R.eat=1e9;R.off=false;
+      if(o.bloc)R.bloc={kind:o.bloc,phase:'effort',n:1,i:1,on:600,off:60,m:{hr:[],cad:[],dist:0,alt:0},deb:T,fin:T+6e5,reps:[]};
+      if(o.libre)R.connues=[{a:[(45+1000/111195)*RAD,1*RAD],b:[(45+1800/111195)*RAD,1*RAD],n:2,l:800,up:48,g:6,g0:6,cle:'c0'}];
+      for(;pos<o.a;pos+=o.v){T+=1000;const la=(45+pos/111195)*RAD,p=[la,1*RAD,0,pos,T];R.track.push(p);if(!o.libre)R.last=Math.round(pos/10);sensors.cad=o.cad;sensors.cadAt=T;
+        try{preparerCote(o.cad);annonceCadence(o.cad,88,93,0,T)}catch(e){dit.push(['ERREUR',String(e)])}if(R.prep){cible=R.prep.vise;if(!o.libre&&!o.bloc&&!o.vu){o.vu=1;R.hors=0;sensors.hrAt=0;tick();o.ecran=document.getElementById('r-target').textContent+' | '+document.getElementById('r-order').textContent}}}
+      const fin=R.prep;Date.now=vraiNow;synth=ds;parle=dp;stopRide();return{dit,cible,fin,ecran:o.ecran}}"""
+    m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 80}); t = m['dit']
+    pre = [x for x in t if x[1].startswith('Montée dans')]; mou = [x for x in t if 'mouline' in x[1]]
+    controle('montée annoncée puis « mouline » à temps', len(pre) == 1 and len(mou) == 1 and 700 < pre[0][0] < 800 and 850 < mou[0][0] < 930 and '93 tours' in mou[0][1] and '6 pour cent' in pre[0][1], t)
+    controle('écran de sortie : cible d’attaque affichée', m['ecran'] == '91-96 | Mouline : montée !', m['ecran'])
+    controle('aucune consigne contraire pendant la préparation', m['fin'] is None and not any('Cible' in x[1] and mou[0][0] <= x[0] < 1000 for x in t), t)
+    m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 93}); controle('cadence déjà bonne : le coach le dit', any('Ta cadence est bonne' in x[1] for x in m['dit']), m['dit'])
+    m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 70, 'bloc': 'tempo'}); controle('pas de préparation au milieu d’un effort', not any('ontée' in x[1] for x in m['dit']), m['dit'])
+    m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 80, 'libre': 1}); controle('sortie libre : côte connue annoncée', any(x[1].startswith('Montée dans') for x in m['dit']) and any('mouline' in x[1] for x in m['dit']), m['dit'])
+    print('      exemple :', t)
+
     # --- sortie terminée au téléphone : la fiche bouge tout de suite, puis le FIT prend la place
     g.evaluate("""async()=>{await openRide(true);document.getElementById('go').click();const t0=Date.now()-1800e3;R.t0=t0;R.track=[];let d=0,a=100;
       for(let i=0;i<1800;i++){const up=(i/300|0)%2,v=up?4:8;d+=v;a+=up?v*.05:-v*.025;R.track.push([(45+d/111195)*RAD,1*RAD,a+Math.sin(i)*2,d,t0+i*1000,80,up?150:125,null])}R.dist=d;window.T0=Math.floor(t0/1000);finish()}"""); g.wait_for_timeout(500)

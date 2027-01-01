@@ -294,7 +294,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 110</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 111</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -2236,8 +2236,10 @@ function afficherZone(map,z){const cv=L.canvas({pane:'fond',padding:.5}),g=L.lay
   vue.ways=z.ways.filter(w=>w[5]>=s&&w[3]<=n&&w[6]>=o&&w[4]<=e&&(w[0]===2||fait.z>=12)).sort((a,b)=>a[0]-b[0]);
   for(const w of vue.ways)L.polyline(w[2],{renderer:cv,interactive:false,color:['#b5a58c','#7d8580','#d28b2c'][w[0]],weight:[2,4,6][w[0]]}).addTo(g)};
  map.on('moveend zoomend',dessine);dessine();return vue}
+/* Leaflet se redessine parfois juste après la fermeture de la carte : sans toile, il n'y a plus rien à dessiner */
+function protegerCarte(){if(!window.L?.Canvas||L.Canvas.prototype.protege)return;const d=L.Canvas.prototype._redraw;L.Canvas.include({protege:true,_redraw(){if(this._ctx)d.call(this)}})}
 const open103=openRide;
-openRide=async f=>{const k=f?null:choisi;await open103(f);const map=R?.map;if(!map)return;
+openRide=async f=>{const k=f?null:choisi;await open103(f);protegerCarte();const map=R?.map;if(!map)return;
  try{if(k&&await prete(k))return;const z=await dbDo('readonly',s=>s.get('zone'));if(!z||R?.map!==map)return;
   if(!map.getPane('fond'))map.createPane('fond').style.zIndex=150;$('map').style.background='#e9e5da';
   if(!R.track.length&&!R.route.pts.length)map.setView(z.c,15,{animate:false});
@@ -2416,6 +2418,44 @@ finish=function(){let r=null;try{r=R?.t0?fiDepuisTelephone():null}catch(e){conso
  if(r){plan.prov=[...fiProv(),r].slice(-10);savePlan()}
  const d=$('arrivee');if(!d)return;const f=d.querySelector('[data-fermer]');if(f)f.textContent='Voir ma fiche';d.addEventListener('click',e=>{if(e.target.closest('button')){setTimeout(ouvrirFiche);setTimeout(meteoSorties,1500)}})};
 </script>
+<script>
+/* v111 : préparer la montée. Deux temps avant une côte : l'annonce (longueur, pente, plateau), puis « mouline » au bon moment.
+   Cadence d'attaque : le haut de la cible sur le plat, et au moins 5 tours de plus que la cible de la côte, car la cadence chute quand la pente commence. */
+const vitesseNow=()=>{const t=R.track,b=t.at(-1);if(!b||Date.now()-b[4]>8000)return 0;let i=t.length-1;while(i>0&&b[4]-t[i][4]<6000)i--;const s=(b[4]-t[i][4])/1000;return s>=2?(b[3]-t[i][3])/s:0};
+const bornesCad=x=>(x||'0-0').split('-').map(Number);
+function cadenceAttaque(g){const k=Math.max(2,cls(g)),hi=bornesCad(R.route.cad[k-1])[1],plat=bornesCad(R.route.cad[0])[1];return Math.round(Math.max(80,Math.min(95,Math.max(hi+5,plat))))}
+/* petit plateau utile si la vitesse en côte demande un rapport plus souple que 44 x 28 */
+const petitPlateau=(g,l)=>vitesseCote({g})/(bornesCad(R.route.cad[Math.max(2,cls(g))-1])[1]/60)/ROUE<44/28;
+const ditM=m=>m>=950?`${fr(Math.round(m/100)/10,1)} kilomètre${m>=1950?'s':''}`:`${Math.round(m/50)*50} mètres`;
+/* côtes du GPX ; en sortie libre, côtes déjà montées au moins deux fois et situées droit devant */
+function coteDevant(){const r=R.route.pts;
+ if(r.length>1){if(R.last===null||R.off)return null;if(R.profil?.r!==r)R.profil={r,h:profilPas(r),c:monteesParcours(r)};const d=r[R.last][3],c=R.profil.c.find(c=>c.a>d-60);if(!c)return null;
+  const h=R.profil.h,i=Math.round(c.a/50),j=Math.min(h.length-1,i+5);return{cle:'g'+c.a,reste:c.a-d,l:c.b-c.a,up:c.up,g:c.g,g0:Math.max(c.g,j>i?(h[j]-h[i])/((j-i)*50)*100:0)}}
+ const t=R.track,b=t.at(-1);if(!b)return null;let i=t.length-1;while(i>0&&b[3]-t[i][3]<60)i--;if(b[3]-t[i][3]<40)return null;
+ const cap=(p,q)=>Math.atan2((q[1]-p[1])*Math.cos(p[0]),q[0]-p[0]),ecart=(x,y)=>Math.abs(Math.atan2(Math.sin(x-y),Math.cos(x-y))),ici=cap(t[i],b);
+ R.connues??=cotesConnues();
+ if(R.libreCote){const c=R.libreCote,m=metres(b,c.a);if(m<500&&ecart(cap(b,c.a),ici)<1.2&&m>25)return{...c,reste:m};if(m<=60)return{...c,reste:-1};R.libreCote=null}
+ let best=null;for(const c of R.connues){const m=metres(b,c.a);if(m>380||m<80||ecart(cap(b,c.a),ici)>.5||ecart(cap(c.a,c.b),ici)>1.2)continue;if(!best||m<best.reste)best={...c,reste:m}}
+ return R.libreCote=best}
+function cotesConnues(){const o=[];for(const r of rides)for(const m of r.cl||[]){if(m.l<200||m.g/m.l<.03)continue;const p=x=>[x[0]*RAD,(x[1]>180?x[1]-360:x[1])*RAD],a=p(m.a),b=p(m.b),q=o.find(c=>metres(c.a,a)<120&&metres(c.b,b)<250);q?q.n++:o.push({a,b,n:1,l:m.l,up:m.g,g:m.g/m.l*100,g0:m.g/m.l*100})}
+ return o.filter(c=>c.n>1).map((c,i)=>({...c,cle:'c'+i}))}
+function preparerCote(cad){const b=R.bloc;R.prep=null;if(b&&(b.phase==='effort'||b.kind==='force'))return;const c=coteDevant();if(!c||c.up<8)return;
+ const v=vitesseNow(),D=R.cotesDites??=new Set();if(v<2)return;
+ const t1=Math.max(200,Math.min(400,v*35)),t2=Math.max(70,Math.min(180,v*15)),vise=cadenceAttaque(c.g0);
+ if(c.reste<=t2)R.prep={vise,cle:c.cle};
+ /* ne jamais parler par-dessus une autre annonce (virage, rond-point…) : on retente à la seconde suivante */
+ const occupe=playing||queue.length||window.speechSynthesis?.speaking;if(occupe||c.reste<20)return;
+ if(c.reste<=t2){if(D.has('m'+c.cle))return;D.add('m'+c.cle);D.add('a'+c.cle);const court=c.up<20?`Montée dans ${ditM(c.reste)}. `:'';
+  direCote(court+(cad&&cad>=vise-2?`Ta cadence est bonne, garde ${vise} tours jusqu’à la montée.`:v>12?`Garde ton élan. Dès que ça ralentit, allège et tiens ${vise} tours.`:`Maintenant, allège et mouline : ${vise} tours avant d’attaquer la montée.`))}
+ else if(c.reste<=t1&&c.up>=20&&!D.has('a'+c.cle)){D.add('a'+c.cle);if(R.prox&&Date.now()-R.noteAt<15000)return;
+  direCote(`Montée dans ${ditM(c.reste)} : ${ditM(c.l)} à ${fr(c.g,0)} pour cent.${petitPlateau(c.g0)?' Prépare le petit plateau.':''}`)}}
+/* pendant la préparation, la cible affichée est celle de l'attaque et aucune correction contraire n'est dite */
+const annonceCadence111=annonceCadence;
+annonceCadence=function(cad,lo,hi,g,now){if(R.prep){R.hors=0;R.dedans=0;R.corrige=0;return}annonceCadence111(cad,lo,hi,g,now)};
+const tick111=tick;
+tick=function(){if(R?.t0){try{preparerCote(Date.now()-sensors.cadAt<3500?sensors.cad:null)}catch(e){console.error(e);R.prep=null}}tick111();
+ if(!R?.t0||!R.prep||R.off)return;const x=$('r-target'),o=$('r-order');if(x)x.textContent=`${R.prep.vise-2}-${R.prep.vise+3}`;if(o)o.textContent='Mouline : montée !'};
+</script>
 <style>.gl{font-style:normal;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:2px;cursor:pointer}.gl:focus-visible{outline:3px solid #ffd23f}
 #gl-f{position:fixed;inset:0;z-index:3600;background:#000a;display:flex;align-items:flex-end;justify-content:center}#gl-f>div{background:#12302a;color:#eef6f2;width:100%;max-width:600px;max-height:82vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));box-sizing:border-box;font-size:1.05rem}
 #gl-f h2{margin:0 0 8px;font-size:1.4rem}#gl-f p{margin:0 0 12px}#gl-f .ex{background:#00111a;border-radius:14px;padding:12px 14px}#gl-f button{width:100%;min-height:52px;margin-top:6px}#gl-f dt{font-weight:800;margin-top:14px;color:#ffd23f}#gl-f dd{margin:2px 0 0}</style>
@@ -2441,6 +2481,7 @@ const LEX=[
 ['FC','FC','Abréviation de fréquence cardiaque : tes battements de cœur par minute.','FC 130 : ton cœur bat 130 fois par minute.'],
 ['bpm','bpm','Battements par minute : l’unité pour compter les battements du cœur.','132 bpm : ton cœur bat 132 fois en une minute.'],
 ['D+','D\\+','Dénivelé positif : le total de tous les mètres grimpés pendant la sortie.','466 m de D+ : la somme de toutes tes montées.'],
+['Mouliner','mouline(?:r|s|z)?','Tourner les jambes vite avec une vitesse facile, sans appuyer fort. On le fait avant une côte pour garder de l’élan et épargner ses cuisses.','Avant la montée, tu passes une vitesse plus facile et tu tournes à 90 tours par minute.'],
 ['Braquet','braquets?','La combinaison du plateau (devant) et du pignon (derrière). Un petit braquet est facile à pousser, un grand est dur mais avance plus.','Petit plateau de 28 dents et grand pignon de 36 : ton braquet le plus facile.'],
 ['Charge','charges? (?:récentes?|de fond|des 7 derniers jours|d’entraînement|d’effort)','La quantité d’effort de tes sorties, calculée avec leur durée et ton cœur. Elle sert à doser entraînement et repos.','Une semaine bien plus chargée que d’habitude : le coach allège la suivante.'],
 ['Forme du jour','forme du jour','Ta fraîcheur estimée : tes efforts des 7 derniers jours comparés à ceux des 6 dernières semaines.','Près de 100 % : tu es reposé. Sous 60 % : roule doucement ou repose-toi.'],

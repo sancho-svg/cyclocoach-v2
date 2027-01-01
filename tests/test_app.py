@@ -205,14 +205,20 @@ with sync_playwright() as p:
         try{preparerCote(o.cad);annonceCadence(o.cad,88,93,0,T)}catch(e){dit.push(['ERREUR',String(e)])}if(R.prep){cible=R.prep.vise;if(!o.libre&&!o.bloc&&!o.vu){o.vu=1;R.hors=0;sensors.hrAt=0;tick();o.ecran=document.getElementById('r-target').textContent+' | '+document.getElementById('r-order').textContent}}}
       const fin=R.prep;Date.now=vraiNow;synth=ds;parle=dp;stopRide();return{dit,cible,fin,ecran:o.ecran}}"""
     m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 80}); t = m['dit']
-    pre = [x for x in t if x[1].startswith('Montée dans')]; mou = [x for x in t if 'mouline' in x[1]]
-    controle('montée annoncée puis « mouline » à temps', len(pre) == 1 and len(mou) == 1 and 700 < pre[0][0] < 800 and 850 < mou[0][0] < 930 and '93 tours' in mou[0][1] and '6 pour cent' in pre[0][1], t)
-    controle('écran de sortie : cible d’attaque affichée', m['ecran'] == '91-96 | Mouline : montée !', m['ecran'])
+    pre = [x for x in t if x[1].startswith('Montée dans')]; mou = [x for x in t if 'Mouline' in x[1]]
+    controle('montée annoncée puis « mouline » à temps', len(pre) == 1 and len(mou) == 1 and 640 < pre[0][0] < 760 and 850 < mou[0][0] < 930 and '94 tours' in mou[0][1], t)
+    controle('aucun conseil de plateau ou de braquet', not any('plateau' in x[1] or 'allège' in x[1] for x in t), t)
+    controle('écran de sortie : cible d’attaque affichée', m['ecran'] == '92-97 | Mouline : montée !', m['ecran'])
     controle('aucune consigne contraire pendant la préparation', m['fin'] is None and not any('Cible' in x[1] and mou[0][0] <= x[0] < 1000 for x in t), t)
     m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 93}); controle('cadence déjà bonne : le coach le dit', any('Ta cadence est bonne' in x[1] for x in m['dit']), m['dit'])
     m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 70, 'bloc': 'tempo'}); controle('pas de préparation au milieu d’un effort', not any('ontée' in x[1] for x in m['dit']), m['dit'])
-    m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 80, 'libre': 1}); controle('sortie libre : côte connue annoncée', any(x[1].startswith('Montée dans') for x in m['dit']) and any('mouline' in x[1] for x in m['dit']), m['dit'])
+    m = g.evaluate(MONTEE, {'de': 300, 'a': 1200, 'v': 7, 'cad': 80, 'libre': 1}); controle('sortie libre : côte connue annoncée', any(x[1].startswith('Montée dans') for x in m['dit']) and any('Mouline' in x[1] for x in m['dit']), m['dit'])
     print('      exemple :', t)
+    VOIX = """async()=>{const wav=n=>{const b=new Uint8Array(44+n);b.set([82,73,70,70]);b.set([87,65,86,69],8);b.set([100,97,116,97],36);new DataView(b.buffer).setUint32(40,n,true);return b},
+      cc=l=>{let o=0;const clips=l.map(([id,n])=>{const c={id,offset:o,bytes:44+n};o+=44+n;return c}),t=new TextEncoder().encode(JSON.stringify({clips})),h=new DataView(new ArrayBuffer(4));h.setUint32(0,t.length,true);return new Blob(['CCVOICE1',h.buffer,t,...l.map(x=>wav(x[1]))])};
+      const db=await vdb();await new Promise(ok=>{const t=db.transaction('f','readwrite');t.objectStore('f').put(cc(Array.from({length:120},(_,i)=>['a'+i,10+2*i])),'voix');t.oncomplete=ok});
+      const r=await fusionnerVoix(cc([['a5',500],['mouline-90',300]]));await openVoice(r.f);const c=VH['mouline-90'],d=VH.a7,sig=async x=>(await VB.slice(x[0],x[0]+4).text())+x[1];const o=[r.n,Object.keys(VH).length,await sig(c),await sig(d),await sig(VH.a5)];VH=null;VB=null;await new Promise(ok=>{const t=db.transaction('f','readwrite');t.objectStore('f').delete('voix');t.oncomplete=ok});return o}"""
+    v = g.evaluate(VOIX); controle('nouvelles annonces ajoutées sans perdre les anciennes', v == [2, 121, 'RIFF344', 'RIFF68', 'RIFF544'], v)
 
     # --- sortie terminée au téléphone : la fiche bouge tout de suite, puis le FIT prend la place
     g.evaluate("""async()=>{await openRide(true);document.getElementById('go').click();const t0=Date.now()-1800e3;R.t0=t0;R.track=[];let d=0,a=100;

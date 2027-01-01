@@ -294,7 +294,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 111</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 112</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -511,11 +511,16 @@ const pos0=position;
 position=p=>{const was=R?.off;pos0(p);if(R&&was!==undefined&&was!==R.off)parle(R.off?'Hors parcours':'Parcours retrouvé')};
 const open0=openRide;
 openRide=async f=>{await open0(f);if(VH&&$('voix')){$('voix').hidden=true}};
-const voiceCard=()=>`<div class="vr card2"><h2>Voix des annonces</h2><p>${VH?'✓ Voix d’Antoine installée sur ce téléphone.':'Voix du téléphone utilisée.'}</p><label class="btn">${VH?'Remplacer':'Installer la voix d’Antoine'}<input type="file" data-voice="1"></label> ${VH?'<button id="vtest">Écouter</button><p>Tester : <button data-clip="hydratation">Hydratation</button> <button data-clip="100-droite">Virage</button> <button data-clip="hors-parcours">Hors parcours</button> <button data-clip="cadence-basse">Cadence</button> <button data-clip="fraction-debut">Fractionné</button> <button data-clip="40-bifurcation-droite">Bifurcation</button></p>':''}</div>`;
+/* un petit fichier (moins de 100 annonces) complète la bibliothèque déjà installée au lieu de la remplacer */
+async function lireVoix(b){const h=new DataView(await b.slice(0,12).arrayBuffer());if(await b.slice(0,8).text()!=='CCVOICE1')throw 0;const n=h.getUint32(8,true);return{j:JSON.parse(await b.slice(12,12+n).text()),d:b.slice(12+n)}}
+async function fusionnerVoix(f){const neuf=await lireVoix(f);if(neuf.j.clips.length>=100)return{f,n:0};const db=await vdb(),vieux=await new Promise((ok,ko)=>{const q=db.transaction('f').objectStore('f').get('voix');q.onsuccess=()=>ok(q.result);q.onerror=ko});if(!vieux)return{f,n:0};
+ const a=await lireVoix(vieux),ids=new Set(neuf.j.clips.map(c=>c.id)),clips=[...a.j.clips.filter(c=>!ids.has(c.id)),...neuf.j.clips.map(c=>({...c,offset:c.offset+a.d.size}))],t=new TextEncoder().encode(JSON.stringify({...a.j,clips})),h=new DataView(new ArrayBuffer(4));h.setUint32(0,t.length,true);
+ return{f:new Blob([await new Blob(['CCVOICE1',h.buffer,t,a.d,neuf.d]).arrayBuffer()]),n:neuf.j.clips.length}}
+const voiceCard=()=>`<div class="vr card2"><h2>Voix des annonces</h2><p>${VH?'✓ Voix d’Antoine installée sur ce téléphone : '+Object.keys(VH).length+' annonces.':'Voix du téléphone utilisée.'}</p><label class="btn">${VH?'Ajouter ou remplacer':'Installer la voix d’Antoine'}<input type="file" data-voice="1"></label> ${VH?'<button id="vtest">Écouter</button><p>Tester : <button data-clip="hydratation">Hydratation</button> <button data-clip="100-droite">Virage</button> <button data-clip="hors-parcours">Hors parcours</button> <button data-clip="cadence-basse">Cadence</button> <button data-clip="fraction-debut">Fractionné</button> <button data-clip="40-bifurcation-droite">Bifurcation</button>'+(VH['mouline-90']?' <button data-clip="montee-prep">Montée</button> <button data-clip="mouline-90">Mouline</button>':'')+'</p>':''}</div>`;
 const coach5=coach;
 coach=()=>{coach5();$('coach').insertAdjacentHTML('beforeend',voiceCard())};
-$('coach').addEventListener('change',async e=>{if(!e.target.dataset.voice)return;const f=e.target.files[0];
- try{await openVoice(f);try{const db=await vdb();await new Promise((ok,ko)=>{const tx=db.transaction('f','readwrite');tx.objectStore('f').put(f,'voix');tx.oncomplete=ok;tx.onerror=tx.onabort=ko});navigator.storage?.persist?.();$('msg').textContent='Voix installée.'}catch(x){$('msg').textContent='Voix lue mais non enregistrée : espace insuffisant.'}}
+$('coach').addEventListener('change',async e=>{if(!e.target.dataset.voice)return;let f=e.target.files[0];
+ try{let n=0;const r=await fusionnerVoix(f);f=r.f;n=r.n;await openVoice(f);try{const db=await vdb();await new Promise((ok,ko)=>{const tx=db.transaction('f','readwrite');tx.objectStore('f').put(f,'voix');tx.oncomplete=ok;tx.onerror=tx.onabort=ko});navigator.storage?.persist?.();$('msg').textContent=n?`${n} annonces ajoutées à la voix d’Antoine.`:'Voix installée.'}catch(x){$('msg').textContent='Voix lue mais non enregistrée : espace insuffisant.'}}
  catch(x){$('msg').textContent='Ce fichier n’est pas une bibliothèque vocale lisible.'}coach()});
 $('coach').addEventListener('click',e=>{if(e.target.id==='vtest'){const a=VB.slice(VH.cible[0],VH.cible[0]+VH.cible[1],'audio/wav');new Audio(URL.createObjectURL(a)).play()}});
 window.indexedDB&&vdb().then(db=>{const q=db.transaction('f').objectStore('f').get('voix');q.onsuccess=()=>q.result&&openVoice(q.result).then(()=>coach())}).catch(()=>{});
@@ -2419,14 +2424,14 @@ finish=function(){let r=null;try{r=R?.t0?fiDepuisTelephone():null}catch(e){conso
  const d=$('arrivee');if(!d)return;const f=d.querySelector('[data-fermer]');if(f)f.textContent='Voir ma fiche';d.addEventListener('click',e=>{if(e.target.closest('button')){setTimeout(ouvrirFiche);setTimeout(meteoSorties,1500)}})};
 </script>
 <script>
-/* v111 : préparer la montée. Deux temps avant une côte : l'annonce (longueur, pente, plateau), puis « mouline » au bon moment.
+/* v111 : préparer la montée. Deux temps avant une côte : l'annonce à 300 m, puis la fréquence de pédalage à atteindre. Aucun conseil de vitesse ou de plateau.
    Cadence d'attaque : le haut de la cible sur le plat, et au moins 5 tours de plus que la cible de la côte, car la cadence chute quand la pente commence. */
 const vitesseNow=()=>{const t=R.track,b=t.at(-1);if(!b||Date.now()-b[4]>8000)return 0;let i=t.length-1;while(i>0&&b[4]-t[i][4]<6000)i--;const s=(b[4]-t[i][4])/1000;return s>=2?(b[3]-t[i][3])/s:0};
 const bornesCad=x=>(x||'0-0').split('-').map(Number);
-function cadenceAttaque(g){const k=Math.max(2,cls(g)),hi=bornesCad(R.route.cad[k-1])[1],plat=bornesCad(R.route.cad[0])[1];return Math.round(Math.max(80,Math.min(95,Math.max(hi+5,plat))))}
-/* petit plateau utile si la vitesse en côte demande un rapport plus souple que 44 x 28 */
-const petitPlateau=(g,l)=>vitesseCote({g})/(bornesCad(R.route.cad[Math.max(2,cls(g))-1])[1]/60)/ROUE<44/28;
-const ditM=m=>m>=950?`${fr(Math.round(m/100)/10,1)} kilomètre${m>=1950?'s':''}`:`${Math.round(m/50)*50} mètres`;
+function cadenceAttaque(g){const k=Math.max(2,cls(g)),hi=bornesCad(R.route.cad[k-1])[1],plat=bornesCad(R.route.cad[0])[1];return 2*Math.round(Math.max(80,Math.min(94,Math.max(hi+5,plat)))/2)}
+/* phrases de la bibliothèque d'Antoine ; la voix du téléphone dit le même texte si l'annonce manque */
+const PREP={'montee-prep':'Montée dans trois cents mètres, prépare-toi à mouliner.','cadence-tenue':'Ta cadence est bonne, garde-la jusqu’à la montée.'};
+function direPrep(id,t){if(VH?.[id]){R.note=$('r-alert').textContent=t;R.noteAt=Date.now();play(id)}else direCote(t)}
 /* côtes du GPX ; en sortie libre, côtes déjà montées au moins deux fois et situées droit devant */
 function coteDevant(){const r=R.route.pts;
  if(r.length>1){if(R.last===null||R.off)return null;if(R.profil?.r!==r)R.profil={r,h:profilPas(r),c:monteesParcours(r)};const d=r[R.last][3],c=R.profil.c.find(c=>c.a>d-60);if(!c)return null;
@@ -2441,14 +2446,12 @@ function cotesConnues(){const o=[];for(const r of rides)for(const m of r.cl||[])
  return o.filter(c=>c.n>1).map((c,i)=>({...c,cle:'c'+i}))}
 function preparerCote(cad){const b=R.bloc;R.prep=null;if(b&&(b.phase==='effort'||b.kind==='force'))return;const c=coteDevant();if(!c||c.up<8)return;
  const v=vitesseNow(),D=R.cotesDites??=new Set();if(v<2)return;
- const t1=Math.max(200,Math.min(400,v*35)),t2=Math.max(70,Math.min(180,v*15)),vise=cadenceAttaque(c.g0);
+ const t2=Math.max(70,Math.min(180,v*15)),vise=cadenceAttaque(c.g0);
  if(c.reste<=t2)R.prep={vise,cle:c.cle};
  /* ne jamais parler par-dessus une autre annonce (virage, rond-point…) : on retente à la seconde suivante */
  const occupe=playing||queue.length||window.speechSynthesis?.speaking;if(occupe||c.reste<20)return;
- if(c.reste<=t2){if(D.has('m'+c.cle))return;D.add('m'+c.cle);D.add('a'+c.cle);const court=c.up<20?`Montée dans ${ditM(c.reste)}. `:'';
-  direCote(court+(cad&&cad>=vise-2?`Ta cadence est bonne, garde ${vise} tours jusqu’à la montée.`:v>12?`Garde ton élan. Dès que ça ralentit, allège et tiens ${vise} tours.`:`Maintenant, allège et mouline : ${vise} tours avant d’attaquer la montée.`))}
- else if(c.reste<=t1&&c.up>=20&&!D.has('a'+c.cle)){D.add('a'+c.cle);if(R.prox&&Date.now()-R.noteAt<15000)return;
-  direCote(`Montée dans ${ditM(c.reste)} : ${ditM(c.l)} à ${fr(c.g,0)} pour cent.${petitPlateau(c.g0)?' Prépare le petit plateau.':''}`)}}
+ if(c.reste<=t2){if(D.has('m'+c.cle))return;D.add('m'+c.cle);D.add('a'+c.cle);if(cad&&cad>=vise-2)direPrep('cadence-tenue',PREP['cadence-tenue']);else direPrep('mouline-'+vise,`Mouline maintenant, atteins ${vise} tours par minute avant la montée.`)}
+ else if(c.reste<=310&&c.reste>=240&&c.up>=20&&!D.has('a'+c.cle)){D.add('a'+c.cle);if(R.prox&&Date.now()-R.noteAt<15000)return;direPrep('montee-prep',PREP['montee-prep'])}}
 /* pendant la préparation, la cible affichée est celle de l'attaque et aucune correction contraire n'est dite */
 const annonceCadence111=annonceCadence;
 annonceCadence=function(cad,lo,hi,g,now){if(R.prep){R.hors=0;R.dedans=0;R.corrige=0;return}annonceCadence111(cad,lo,hi,g,now)};

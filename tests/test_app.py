@@ -183,7 +183,7 @@ with sync_playwright() as p:
     controle('météo retrouvée pour la sortie, direction moyennée correctement', m[0] and m[0][0][0][0] == 4 and 4.8 < m[0][0][0][1] < 5 and (m[0][0][0][2] < 12 or m[0][0][0][2] > 348), m)
     controle('fiche : recalcul identique', a['meme'])
     g.evaluate("delete plan.ficheVue;ouvrirFiche()"); g.wait_for_timeout(300)
-    controle('fiche affichée avec ses 8 notes', g.locator('#fiche .fi-r').count() == 8 and 'NaN' not in g.inner_text('#fiche') and 'undefined' not in g.inner_text('#fiche'), g.inner_text('#fiche')[:300])
+    controle('fiche affichée avec ses 8 notes', g.locator('#fiche .fi-r:not(.pw)').count() == 8 and 'NaN' not in g.inner_text('#fiche') and 'undefined' not in g.inner_text('#fiche'), g.inner_text('#fiche')[:300])
     g.fill('#fi-pre', 'Essai <b>'); d = datetime.date.today(); g.fill('#fi-an', f'{d.year-50}-12-31'); g.click('#fi-ok')
     controle('identité enregistrée sans risque', 'Essai <b>' in g.inner_text('#fiche h1') and (f'{50 if (d.month, d.day) == (12, 31) else 49} ans') in g.inner_text('#fiche'), g.inner_text('#fiche')[:120])
 
@@ -242,6 +242,9 @@ with sync_playwright() as p:
       for(let i=0;i<1800;i++){const up=(i/300|0)%2,v=up?4:8;d+=v;a+=up?v*.05:-v*.025;R.track.push([(45+d/111195)*RAD,1*RAD,a+Math.sin(i)*2,d,t0+i*1000,80,up?150:125,null])}R.dist=d;window.T0=Math.floor(t0/1000);finish()}"""); g.wait_for_timeout(500)
     controle('contrôle de départ refermé au démarrage', g.locator('#depart').count() == 0)
     controle('sortie du téléphone analysée', g.evaluate("plan.prov.length===1&&plan.prov[0].cl.length>=2&&plan.prov[0].gain<260"), g.evaluate("plan.prov.map(p=>[p.cl.length,p.gain,p.dist])"))
+    controle('arrivée : plus de note à choisir de 1 à 10, douleur demandée', g.locator('#arrivee [data-e]').count() == 0 and g.locator('#arr-eff [data-dl]').count() == 3, g.inner_text('#arr-eff'))
+    if os.environ.get('CAPTURE'): g.screenshot(path=os.environ['CAPTURE'].replace('.png', '-arrivee.png'))
+    g.click('#arr-eff [data-dl="1"]'); controle('arrivée : répondre ne ferme pas l’écran', g.is_visible('#arrivee') and g.evaluate("Object.values(plan.ressenti).some(x=>x.d===1)"))
     g.click('#arrivee [data-fermer]'); g.wait_for_timeout(1500)
     controle('fiche ouverte dès la fin de sortie', g.is_visible('#fiche') and 'Mesuré par le téléphone' in g.inner_text('#fi-bil'))
     g.wait_for_timeout(9000); n = g.evaluate("fiche().sorties")
@@ -250,6 +253,17 @@ with sync_playwright() as p:
     controle('le FIT remplace la mesure du téléphone, sans doublon', g.evaluate("fiche().sorties") == n and g.evaluate("!fiche().E.at(-1).r.prov"), [n, g.evaluate("fiche().sorties")])
     g.wait_for_timeout(6000)
     controle('fiche ouverte après import du FIT', g.is_visible('#fiche'))
+    o = g.evaluate("""()=>{const f=(h,t)=>effortCardio({hh:{[h]:t},time:t}),s=seuil(),sauve=JSON.stringify(plan.ressenti||{}),R0=rides.slice(),d=Date.now()/1000-3600,k=jour({start:d});
+      rides.push({start:d,dist:20000,time:3600,indoor:false,hh:{[s]:3600}});plan.ressenti={};autoEffort();const auto={...plan.ressenti[k]};plan.ressenti[k]={e:2,d:0};autoEffort();const main=plan.ressenti[k].e;
+      rides.length=0;rides.push(...R0);plan.ressenti=JSON.parse(sauve);return{doux:f(Math.round(s*.72),3600),dur:f(s,3600),long:f(Math.round(s*.85),5*3600),court:f(Math.round(s*.85),3600),sans:effortCardio({time:3600}),auto,main}}""")
+    controle('effort calculé avec le cœur et la durée', o['doux'] <= 3 and 7 <= o['dur'] <= 8 and o['long'] > o['court'] and o['sans'] is None, o)
+    controle('effort : rempli seul, mais jamais à la place de ta note', o['auto'].get('auto') == 1 and o['auto']['e'] >= 7 and o['main'] == 2, o)
+    o = g.evaluate("""()=>{const h=Math.round(150),mk=(n,f)=>Array.from({length:n},(_,i)=>({253:1e9+i,3:h,...f(i)})),c=pwAnalyse({rec:mk(1500,i=>({5:i*400,2:Math.round((500+i*4*.06)*5),6:4000})),ses:[{}]}),t=pwAnalyse({rec:mk(1500,i=>({7:180,5:i*700})),ses:[{6:6}]});
+      const p=plan.poids;plan.poids={'2025-01-01':100,'2025-12-31':80};const k=poidsLe(new Date('2025-07-02T12:00:00')/1000);plan.poids=p;return{c,t,attendu:fiW(4,.06)*88/.97,k}}""")
+    controle('watts estimés en montée conformes au calcul physique', abs(o['c']['w'] - o['attendu']) < 6 and abs(o['c']['b'][1] - o['attendu']) < 6, o)
+    controle('watts du home-trainer repris tels quels', o['t']['i'] == 1 and o['t']['w'] == 180 and o['t']['b'][:2] == [180, 180], o)
+    controle('poids estimé entre deux pesées', 89 < o['k'] < 91, o['k'])
+    controle('puissance affichée dans la fiche', g.evaluate("(()=>{const s=PW.s,r=rides.filter(r=>!r.indoor),n=Date.now()/1000;PW.s={};for(const x of r)PW.s[x.start]={w:200,b:[250,210,180],vm:50,st:3,kc:500};pwOuverts.add('r');dessinerFiche();const t=$('pw-r')?.textContent||'';pwOuverts.clear();PW.s=s;dessinerFiche();return /Puissance en montée/.test(t)&&/Record/.test(t)&&!/NaN|undefined/.test(t)})()"))
     g.wait_for_timeout(500); controle('portrait de la fiche affiché', g.evaluate("fiPhoto?true:document.querySelector('#fi-im img').naturalWidth>100"))
     if os.environ.get('CAPTURE'): g.screenshot(path=os.environ['CAPTURE'].replace('.png', '-portrait.png'))
     controle('retransmission retirée', g.locator('[data-tv]').count() == 0 and not os.path.exists(os.path.join(RACINE, 'commentateur.html')))

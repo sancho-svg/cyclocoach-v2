@@ -294,7 +294,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 115</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 116</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -405,7 +405,7 @@ coach=()=>{coach3();
  $('coach').insertAdjacentHTML('afterbegin',formCard());$('coach').insertAdjacentHTML('beforeend',bilanCard())};
 $('coach').addEventListener('click',e=>{const b=e.target;
  if(b.id==='fok'){(plan.forme??={})[iso(new Date())]={som:+$('f-som').value,jam:+$('f-jam').value,mal:+$('f-mal').value};gpxMsg={};savePlan();coach()}
- else if(b.id==='rok'){(plan.ressenti??={})[b.dataset.d]={e:+$('r-e').value+1,d:+$('r-d').value};savePlan();coach()}});
+ else if(b.id==='rok'){{const a=(plan.ressenti??={})[b.dataset.d],e=+$('r-e').value+1;plan.ressenti[b.dataset.d]={...a,e,d:+$('r-d').value,auto:a?.auto&&a.e===e?1:undefined}};savePlan();coach()}});
 const RAD=Math.PI/180;
 function chargerLeaflet(){return window.L?Promise.resolve():new Promise((ok,ko)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='vendor/leaflet.css';document.head.append(c);const s=document.createElement('script');c.crossOrigin=s.crossOrigin='anonymous';s.src='vendor/leaflet.js';s.onload=ok;s.onerror=ko;document.head.append(s)})}
 const cap=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]),b[0]-a[0])/RAD;
@@ -635,7 +635,7 @@ bilanCard=()=>{const r=rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).at(-1);if
  return`<div class="vs card2" id="bilanS"><h2>Compte rendu du ${date(r)}</h2><p>Tu as roulé ${fr(km,1)} km avec ${fr(r.gain)} m de D+ en ${dur(r.time)}, à ${fr(km/r.time*3600,1)} km/h${hr?` et ${fr(hr)} bpm de moyenne`:''}. <span class="verd">${resume}</span></p>
  ${typeof commentaireBloc==='function'?commentaireBloc(d):''}
  ${bloc('✅ Réussi',ok,'Rien de net à signaler.')}${bloc('🎯 À améliorer',mieux,'Rien de particulier.')}${s?bloc('❌ Non atteint',rate,'Rien : tout ce qui était mesurable est atteint ou proche.'):''}
- <details${x?'':' open'}><summary>Mon ressenti${x?` : effort ${Number(x.e)}/10`:''}</summary>${sel('r-e','Effort sur 10',[...Array(10)].map((_,i)=>i+1),x?x.e-1:4)}${sel('r-d','Douleurs',['Aucune','Légères','Fortes'],x?.d??0)}<button id="rok" data-d="${d}" class="p">Enregistrer</button></details></div>`};
+ ${detailsEffort(d,x)}</div>`};
 const coach9=coach;
 coach=()=>{coach9();const c=$('coach'),b=$('bilanS'),h=c.querySelector('.hero')?.parentElement;if(b&&h)h.after(b);
  [...c.querySelectorAll(':scope>[data-t]')].forEach((e,i)=>e.id='j'+i)};
@@ -843,7 +843,7 @@ function fatigue(){const c=charge(0)[0],x=Object.entries(plan.ressenti||{}).sort
  if(x&&Date.now()-new Date(x[0]+'T12:00:00')<3*DAY&&(x[1].e>=8||x[1].d===2))return'dernière sortie notée dure';
  if(c.fond>15&&c.recent/c.fond>1.5)return'charge récente nettement plus élevée que d’habitude';return null}
 const bilans=()=>Object.entries(plan.blocs||{}).sort().map(([d,b])=>({d,...b}));
-const reussi=b=>b.reps.length>=b.n&&!((plan.ressenti||{})[b.d]?.e>MODELES[b.kind].rpe);
+const reussi=b=>b.reps.length>=b.n&&!tropDur(b);
 const niveau=k=>Math.min(MODELES[k].niv.length-1,bilans().filter(b=>b.kind===k&&reussi(b)).length);
 const repere=()=>bilans().filter(b=>b.kind==='reference'&&b.reps[0]?.vam>0).map(b=>({d:b.d,...b.reps[0]}));
 const sessions2=sessions;
@@ -934,7 +934,7 @@ $('ride').addEventListener('click',e=>{const b=e.target.closest('button');if(!R|
 /* après la sortie : prévu, réalisé, conseil ; courbe de forme */
 function bilanSeance(){const b=bilans().at(-1);if(!b||Date.now()-new Date(b.d+'T12:00:00')>10*DAY)return'';
  const M=MODELES[b.kind],x=(plan.ressenti||{})[b.d],prec=repere().filter(r=>r.d<b.d).at(-1),v=b.kind==='reference'?b.reps[0]?.vam:0;
- const conseil=b.reps.length<b.n?'Toutes les répétitions ne sont pas faites : la prochaine reste au même niveau.':!x?'Note ton ressenti après avoir importé le FIT : le coach ajustera le niveau.':x.e>M.rpe?'Ressenti plus dur que prévu : le niveau ne monte pas.':b.kind==='reference'?'Repère enregistré.':'Réussi : la prochaine séance de ce type monte d’un cran.';
+ const conseil=b.reps.length<b.n?'Toutes les répétitions ne sont pas faites : la prochaine reste au même niveau.':!x?'Note ton ressenti après avoir importé le FIT : le coach ajustera le niveau.':tropDur(b)?'Effort plus dur que prévu : le niveau ne monte pas.':b.kind==='reference'?'Repère enregistré.':'Réussi : la prochaine séance de ce type monte d’un cran.';
  return`<div class="vs card2"><h2>Séance guidée du ${new Date(b.d+'T12:00:00').toLocaleDateString('fr-FR')}</h2><p><b>${M.nom} : ${b.reps.length} répétition(s) sur ${b.n}</b></p>${table(['N°','Durée','Cardio','Cad.','km/h','VAM'],b.reps.map((r,i)=>[i+1,mmss(r.s),r.hr||'–',r.cad||'–',fr(r.kmh,1),r.vam||'–']))}${v&&prec?`<p>Repère précédent : ${fr(prec.vam)} m/h à ${prec.hr||'–'} bpm ; cette fois ${fr(v)} m/h à ${b.reps[0].hr||'–'} bpm.</p>`:''}<p>${conseil}</p></div>`}
 function courbe(){const c=charge(90),max=Math.max(1,...c.map(x=>Math.max(x.fond,x.recent))),L=k=>c.map((x,i)=>`${i*360/(c.length-1)},${110-x[k]/max*100}`).join(' ');
  return`<h2>Forme et fatigue, 90 jours</h2><p class="m">Toujours sur 90 jours, quelle que soit la période choisie.</p><svg class="chart" viewBox="0 0 360 120" role="img" aria-label="Charge de fond et fatigue récente"><polyline points="${L('fond')}" fill="none" stroke="#4ade80" stroke-width="3"/><polyline points="${L('recent')}" fill="none" stroke="#ff9f43" stroke-width="2"/></svg><p class="m"><b style="color:#4ade80">Vert</b> : entraînement de fond (6 semaines). <b style="color:#ff9f43">Orange</b> : fatigue récente (7 jours). Estimation à partir de la durée et du cardio de tes sorties importées.</p>`}
@@ -1791,7 +1791,7 @@ function caler(){const f=seuil()/158;limites();for(const k in BASE.m)MODELES[k].
 caler();
 const zonesS=s=>{const b=bornesZ();return[['1 Récupération','moins de '+b[0]],['2 Endurance',b[0]+' – '+(b[1]-1)],['3 Tempo',b[1]+' – '+(b[2]-1)],['4 Seuil',b[2]+' – '+(b[3]-1)],['5 Très dur',b[3]+' – '+(b[4]-1)],['6 Maximal','plus de '+(b[4]-1)]]};
 /* proposition : deux derniers blocs de référence notés 7 ou 8, cardio moyen écarté du seuil d'au moins 5 bpm dans le même sens */
-function propositionSeuil(){const s=seuil(),l=bilans().filter(b=>b.kind==='reference'&&b.reps[0]?.hr&&b.reps[0].s>=420&&[7,8].includes(+(plan.ressenti||{})[b.d]?.e)&&b.d>(plan.coros?.vu||'')).slice(-2);
+function propositionSeuil(){const s=seuil(),l=bilans().filter(b=>b.kind==='reference'&&b.reps[0]?.hr&&b.reps[0].s>=420&&[7,8].includes(+(x=>x?.b??(x?.auto?0:x?.e))((plan.ressenti||{})[b.d]))&&b.d>(plan.coros?.vu||'')).slice(-2);
  if(l.length<2)return null;const e=l.map(b=>b.reps[0].hr-s);if(!(e.every(x=>x>=5)||e.every(x=>x<=-5)))return null;
  const moy=Math.round((e[0]+e[1])/2);return{s,l,alerte:e.some(x=>Math.abs(x)>15),neuf:s+Math.max(-5,Math.min(5,moy))}}
 
@@ -1856,7 +1856,7 @@ function arrivee(a){const b=(plan.blocs||{})[a.jour],M=b&&MODELES[b.kind],prec=b
   if(b.reps.length>=b.n)bien='toutes les répétitions sont faites';else travail='aller au bout de toutes les répétitions, quitte à partir moins fort';
   if(r.cad&&r.cad<(M.cad?.[0]||75))travail='mouliner un peu plus pendant l’effort, avec un braquet plus petit'}
  const d=document.createElement('div');d.id='arrivee';d.style.cssText='position:fixed;inset:0;z-index:3000;background:#00111a;color:#eef6f2;overflow:auto;padding:20px';
- d.innerHTML=`<h2>Bien arrivé !</h2><p style="font-size:1.4rem"><b>${fr(a.km,1)} km en ${Math.floor(a.min)} min</b></p>${effort}<p>✅ <b>Réussi :</b> ${bien}.</p><p>🎯 <b>À travailler :</b> ${travail}.</p><p><b>Ton effort sur 10 ?</b></p><p>${[...Array(10)].map((_,i)=>`<button data-e="${i+1}" style="min-width:3.2rem;margin:3px;font-size:1.2rem">${i+1}</button>`).join('')}</p><p class="m">Importe ensuite le FIT du Dura pour le bilan complet.</p><button class="p" data-fermer style="width:100%">Fermer</button>`;
+ d.innerHTML=`<h2>Bien arrivé !</h2><p style="font-size:1.4rem"><b>${fr(a.km,1)} km en ${Math.floor(a.min)} min</b></p>${effort}<p>✅ <b>Réussi :</b> ${bien}.</p><p>🎯 <b>À travailler :</b> ${travail}.</p><div id="arr-eff"></div><p class="m">Importe ensuite le FIT du Dura pour le bilan complet.</p><button class="p" data-fermer style="width:100%">Fermer</button>`;
  d.onclick=e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.e){(plan.ressenti??={})[a.jour]={e:+t.dataset.e,d:0};savePlan()}d.remove();coach()};
  document.body.append(d)}
 const finish82=finish;
@@ -2149,7 +2149,7 @@ document.addEventListener('visibilitychange',()=>{if(RF&&!RF.fini){if(document.h
   const div=document.createElement('div');div.id='grille-sortie';div.dataset.c=cle;
   if(change){div.style.cssText='border:2px solid #ffb020;border-radius:12px;padding:10px;margin:10px 0';
    const a=(plan.adapt||[]).find(x=>x.d===d);div.innerHTML=`<h3>🔔 Ta grille de cadence a changé</h3>${tab}<p class="m">Valeurs barrées : avant cette sortie. En gras : nouvelle cible, en tr/min.${a?' Pourquoi : '+esc(a.why)+'.':''}</p>`}
-  else div.innerHTML=`<details><summary>Grille de cadence : inchangée après cette sortie</summary>${tab}</details>${attente?'<p class="m">Elle sera revue quand tu auras noté ton ressenti.</p>':''}`;
+  else div.innerHTML=`<details><summary>Grille de cadence : inchangée après cette sortie</summary>${tab}</details>${attente?'<p class="m">Elle sera revue dès que l’effort de la sortie sera connu.</p>':''}`;
   const ou=b.querySelector(':scope>details');ou?b.insertBefore(div,ou):b.append(div)}
  new MutationObserver(carteGrille).observe($('coach'),{childList:true,subtree:true});carteGrille()}
 </script>
@@ -2167,7 +2167,7 @@ function commentaireBloc(d){const b=(plan.blocs||{})[d];if(!b?.reps?.length)retu
  const p=bilans().filter(x=>x.kind===b.kind&&x.d<d&&x.reps.length).at(-1);
  if(p){const m=k=>sum(p.reps,r=>r[k]||0)/p.reps.length;L.push(`La fois précédente, le ${dj(new Date(p.d+'T12:00:00')/1000)} : ${fr(m('hr'))} bpm, ${fr(m('kmh'),1)} km/h${M.cote?`, ${fr(m('vam'))} m/h`:''}.`)}
  else L.push(b.kind==='reference'&&v?`C’est ton premier repère. Au prochain test, sur la même côte, vise ${fr(v*1.03)} m/h au même cardio.`:'C’est le premier de ce type : les suivants se compareront à lui.');
- const e=+(plan.ressenti||{})[d]?.e;if(e&&e<=M.rpe-2)L.push(`Tu as noté la sortie ${e}/10 et l’effort visait ${M.rpe}/10 : tu peux appuyer un peu plus, sans dépasser ${M.hr} bpm.`);
+ const e=+(x=>x?.auto?0:x?.e)((plan.ressenti||{})[d]);if(e&&e<=M.rpe-2)L.push(`Tu as noté la sortie ${e}/10 et l’effort visait ${M.rpe}/10 : tu peux appuyer un peu plus, sans dépasser ${M.hr} bpm.`);
  return`<div id="com-bloc"><h3>⏱ ${M.nom} du ${dj(b.reps[0].t||new Date(d+'T12:00:00')/1000)}</h3><ul>${L.map(x=>`<li>${x}</li>`).join('')}</ul></div>`}
 /* le commentaire reste visible : il sort de la partie repliée du compte rendu */
 {const montrer=()=>{const b=$('bilanS'),x=$('com-bloc');if(!b||!x||x.parentElement===b)return;const ou=b.querySelector(':scope>details');ou?b.insertBefore(x,ou):b.append(x)};
@@ -2535,6 +2535,81 @@ const finish114=finish;
 finish=function(){const p=R?.pile0,h=p?(Date.now()-p.t)/36e5:0;let t='';if(p&&pile&&!pile.charging&&h>=.33&&pile.level<p.n){const x={d:iso(new Date()),a:Math.round(p.n*100),b:Math.round(pile.level*100),h:Math.round(h*100)/100,avion:p.avion?1:0};plan.pile=[...(plan.pile||[]),x].slice(-10);savePlan();t=`🔋 Batterie : ${x.a} % au départ, ${x.b} % à l’arrivée, soit ${fr((x.a-x.b)/x.h,1)} % par heure.`}
  finish114();const d=$('arrivee');if(t&&d){const q=document.createElement('p');q.textContent=t;(d.querySelector('[data-fermer]')||d.lastElementChild)?.before(q)}};
 </script>
+<style>#fiche .fi-r.pw>button{grid-template-columns:30px 1fr auto 78px}.pw .fi-q{font-size:1.4rem;white-space:nowrap}.pw small{display:block;color:#a9bdb5;font-size:.85rem}#arr-eff{background:#13231f;border-radius:16px;padding:14px 16px;margin:14px 0}#arr-eff p{margin:0 0 8px}#arr-eff button{margin:3px 6px 3px 0;min-height:48px}#arr-eff button[aria-pressed=true]{background:#ffd23f;color:#1d2408}</style>
+<script>
+/* v116 : effort de la sortie calculé avec le cœur. Chaque seconde compte selon sa distance au seuil (moyenne cubique : les moments durs
+   pèsent plus que les descentes), puis un supplément au-delà de 2 heures. Une note corrigée à la main n'est jamais remplacée. */
+const EFF=[[.55,1],[.7,2],[.8,3],[.88,4.2],[.95,6],[1,7.5],[1.06,9],[1.12,10]];
+const effPt=q=>{if(q<=EFF[0][0])return 1;for(let i=1;i<EFF.length;i++)if(q<=EFF[i][0]){const[a,x]=EFF[i-1],[b,y]=EFF[i];return x+(y-x)*(q-a)/(b-a)}return 10};
+function effortCardio(r){const H=Object.entries(r?.hh||{}),t=sum(H,x=>x[1]);if(t<600||t<r.time*.5)return null;
+ return Math.round(Math.min(10,Math.cbrt(sum(H,([h,n])=>n*effPt(h/seuil())**3)/t)+Math.max(0,r.time/3600-2)*.5))}
+function autoEffort(){let neuf=false;const J={},lim=Date.now()/1000-10*86400;for(const r of[...rides,...fiProv()])if(!r.indoor&&r.dist>=1000&&r.start>lim){const e=effortCardio(r);if(e)J[jour(r)]=Math.max(J[jour(r)]||0,e)}
+ for(const[d,e]of Object.entries(J)){const x=(plan.ressenti??={})[d];if(x?.e&&!x.auto||x?.e===e)continue;plan.ressenti[d]={d:0,...x,e,auto:1};neuf=true}if(neuf)savePlan()}
+const adapt116=adapt;adapt=function(){try{autoEffort()}catch(e){console.error(e)}return adapt116()};
+/* bloc jugé trop dur : avec une note calculée, on regarde le cardio du bloc lui-même */
+function tropDur(b){const x=(plan.ressenti||{})[b.d],M=MODELES[b.kind];if(!x)return false;if(!x.auto)return x.e>M.rpe;const h=b.reps.map(r=>r.hr).filter(h=>h>0);return h.length>0&&sum(h,y=>y)/h.length>M.hr}
+const motEff=e=>e<=2?'très facile':e<=4?'facile à modéré':e<=6?'soutenu':e<=8?'dur':'très dur';
+function detailsEffort(d,x){return`<details${x?'':' open'}><summary>${x?`Effort : ${Number(x.e)}/10, ${motEff(x.e)}${x.auto?' (calculé avec ton cœur)':''}`:'Effort de la sortie'}</summary><p class="m">${x?.auto?'Calculé seconde par seconde d’après ton cardio et la durée. Tu peux le corriger si tu l’as vécu autrement.':x?'Note que tu as choisie.':'Pas assez de cardio pour le calculer : choisis une note.'}</p>${sel('r-e','Effort sur 10',[...Array(10)].map((_,i)=>i+1),x?x.e-1:4)}${sel('r-d','Douleurs',['Aucune','Légères','Fortes'],x?.d??0)}<button id="rok" data-d="${d}" class="p">Enregistrer</button></details>`}
+/* à l'arrivée : effort déjà rempli ; on demande seulement ce que le cœur ne dit pas */
+const finish116=finish;
+finish=function(){const d=R?.t0?iso(new Date(R.t0)):null,ref=d&&plan.blocs?.[d]?.kind==='reference'&&plan.blocs[d].reps?.length;finish116();const z=$('arr-eff');if(!z||!d)return;try{autoEffort()}catch(e){}
+ const B=(k,l,v)=>l.map(([n,t])=>`<button data-${k}="${n}" aria-pressed="${v===n}">${t}</button>`).join('');
+ const voir=()=>{const x=(plan.ressenti||{})[d];z.innerHTML=(x?.auto?`<p><b>Ton effort : ${x.e}/10, ${motEff(x.e)}</b></p><p class="m">Calculé avec ton cœur, rien à remplir.</p>`:`<p><b>Cette sortie était :</b></p><p>${B('ef',[[3,'Facile'],[5,'Moyenne'],[8,'Dure']],x?.e)}</p>`)+(ref?`<p><b>Pendant le test, l’effort était :</b></p><p>${B('tb',[[5,'Facile'],[8,'Dur mais tenu'],[10,'Intenable']],x?.b)}</p>`:'')+`<p><b>Une douleur ?</b></p><p>${B('dl',[[0,'Aucune'],[1,'Légère'],[2,'Forte']],x?.d??0)}</p>`};
+ z.addEventListener('click',e=>{e.stopPropagation();const s=e.target.closest('button')?.dataset;if(!s)return;const x=(plan.ressenti??={})[d]??={e:5,d:0};if(s.ef){x.e=+s.ef;delete x.auto}else if(s.tb)x.b=+s.tb;else if(s.dl)x.d=+s.dl;savePlan();voir()});voir()};
+
+/* puissance : mesurée sur home-trainer, estimée en montée. Rangée à part (clé « puiss ») et recalculable : les notes et la sauvegarde n'en dépendent pas. */
+const PW={v:1,s:{}},PVELO=10,PREF=88;let pwEnCours=false,pwPret=false;const pwOuverts=new Set(),pwH0=()=>plan.fc?.repos||60;
+/* poids au moment de la sortie : entre deux pesées, évolution régulière */
+function poidsLe(t){const l=Object.entries(plan.poids||{}).filter(x=>x[1]>0).map(([d,k])=>[new Date(d+'T12:00:00')/1000,+k]).sort((a,b)=>a[0]-b[0]);if(!l.length)return 75;if(t<=l[0][0])return l[0][1];for(let i=1;i<l.length;i++)if(t<=l[i][0]){const[a,x]=l[i-1],[b,y]=l[i];return x+(y-x)*(t-a)/(b-a)}return l.at(-1)[1]}
+function pwBest(P,w){if(P.length<w)return 0;let s=0,m=0;for(let i=0;i<P.length;i++){s+=P[i];if(i>=w)s-=P[i-w];if(i>=w-1&&s>m)m=s}return m/w}
+function pwAnalyse({rec,ses}){const s=ses[0]||{},h0=pwH0(),eq=(w,h)=>w/(h-h0)*(150-h0),bon=h=>h>=90&&h<180,o={};
+ if(rec.filter(q=>q[7]!==undefined).length>300){const P=rec.map(q=>q[7]<1200?q[7]:0),W=[];for(let i=300;i+60<=rec.length;i+=60){const q=rec.slice(i,i+60),H=q.map(x=>x[3]).filter(bon);if(H.length<45)continue;const h=sum(H,x=>x)/H.length;if(h>=130&&h<=160)W.push(eq(sum(P.slice(i,i+60),x=>x)/60,h))}
+  return{i:1,b:[300,1200,3600].map(w=>Math.round(pwBest(P,w))),w:W.length>=8?Math.round(fiMed(W)):0}}
+ if(s[6]===6||s[6]===58)return{i:2};
+ const N=rec.length,A=[],D=[];let a=null,d=0;for(const q of rec){const z=q[78]??q[2];if(z!==undefined)a=z/5-500;A.push(a);d=Math.max(d,q[5]!==undefined?q[5]/100:d);D.push(d)}
+ let st=0;for(let i=1;i<N;i++){const dt=rec[i][253]-rec[i-1][253];if(dt>10||(D[i]-D[i-1])/Math.max(dt,1)<.8)st+=dt}
+ const V=rec.map(q=>q[6]<30000?q[6]*.0036:0);let vm=0;for(let i=2;i<N;i++)vm=Math.max(vm,Math.min(V[i],V[i-1],V[i-2]));o.vm=Math.round(vm*10)/10;o.st=Math.round(st/60);o.kc=s[11]||0;
+ const prem=A.find(x=>x!==null);if(prem===undefined)return o;for(let i=0;i<N&&A[i]===null;i++)A[i]=prem;
+ const P=A.map((_,i)=>{const x=Math.max(0,i-15),y=Math.min(N-1,i+15),dd=D[y]-D[x],t=rec[y][253]-rec[x][253];return dd>20&&t>0&&t<60?Math.max(0,fiW(dd/t,(A[y]-A[x])/dd))*PREF/.97:0});
+ o.b=[300,1200,3600].map(w=>Math.round(pwBest(P,w)));const W=[];
+ for(let i=300;i+60<N;i+=30){if(rec[i+60][253]-rec[i][253]!==60)continue;const dd=D[i+60]-D[i];if(dd<60)continue;const g=(A[i+60]-A[i])/dd;if(g<.04||g>.25)continue;const H=rec.slice(i+20,i+75).map(x=>x[3]).filter(bon);if(H.length<45)continue;const h=sum(H,x=>x)/H.length;if(h>=135&&h<=165)W.push(eq(fiW(dd/60,g)*PREF/.97,h))}
+ o.w=W.length>=4?Math.round(fiMed(W)):0;return o}
+async function pwCalcul(){if(pwEnCours||!window.indexedDB)return;pwEnCours=true;let n=0;try{
+ if(!pwPret){const x=await dbDo('readonly',s=>s.get('puiss'));if(x?.v===PW.v&&x.h0===pwH0())PW.s=x.s;pwPret=true}
+ const ecrire=()=>dbDo('readwrite',s=>s.put({v:PW.v,h0:pwH0(),s:PW.s},'puiss'));
+ for(const r of[...rides].reverse()){if(PW.s[r.start]||!gardes.has(cleFit(r.start)))continue;while(R)await new Promise(ok=>setTimeout(ok,5000));/* jamais pendant une sortie */
+  try{const x=await dbDo('readonly',s=>s.get(cleFit(r.start)));PW.s[r.start]=pwAnalyse(parseFit(x.b))}catch(e){PW.s[r.start]={i:3}}
+  if(++n%25===0)await ecrire();await new Promise(ok=>setTimeout(ok,15))}
+ if(n)await ecrire()}catch(e){console.error(e)}pwEnCours=false;if(document.body.dataset.v==='f')dessinerFiche()}
+setTimeout(pwCalcul,5000);
+const pwEch=r=>(poidsLe(r.start)+PVELO)/PREF;
+function pwBilan(){const now=Date.now()/1000,V=rides.filter(r=>PW.s[r.start]).map(r=>({t:r.start,p:PW.s[r.start],k:pwEch(r)})),route=V.filter(x=>!x.p.i&&x.p.b),ht=V.filter(x=>x.p.i===1);
+ const win=(a,b)=>{const l=route.filter(x=>x.p.w&&x.t<=now-a*86400&&x.t>now-b*86400);return l.length>=3?fiMed(l.map(x=>x.p.w*x.k)):null};
+ const top=(l,i)=>l.filter(x=>x.p.b[i]>0).reduce((m,x)=>{const w=x.p.b[i]*(x.p.i?1:x.k);return!m||w>m.w?{w,t:x.t}:m},null);
+ const H=ht.filter(x=>x.p.w),h1=H.slice(-3),h2=H.slice(-6,-3);
+ return{route,ht,a:win(0,42),b:win(42,84),c:win(365,407),top,d1:h1[0]?.t,h1:h1.length===3?fiMed(h1.map(x=>x.p.w)):null,h2:h2.length===3?fiMed(h2.map(x=>x.p.w)):null,recents:route.filter(x=>x.t>now-42*86400),now}}
+const pwSens=(x,y)=>x&&y?(x/y-1>=.03?'up':x/y-1<=-.03?'dn':'st'):null,pwPct=(x,y)=>`${x>=y?'+':'−'}${Math.abs(Math.round((x/y-1)*100))} %`;
+const PW_MOT={up:'Progression',st:'Stagnation',dn:'Régression'};
+function pwLigne(k,i,nom,sous,val,s,x,y,corps){const o=pwOuverts.has(k);return`<div class="fi-r pw" id="pw-${k}"><button type="button" data-pw="${k}" aria-expanded="${o}"><em aria-hidden="true">${i}</em><span><b>${nom}</b><small>${sous}</small></span><span class="fi-q">${val}</span><span class="fi-f fi-${s||'st'}">${s?`${{up:'▲',st:'▶',dn:'▼'}[s]} ${pwPct(x,y)}`:''}</span></button><div class="fi-d"${o?'':' hidden'}>${corps}</div></div>`}
+function pwCarte(){const B=pwBilan();if(!B.route.length&&!B.ht.length)return pwEnCours?'<p class="m" id="pw-att" style="margin:8px 4px">⚡ Calcul de ta puissance en cours…</p>':'';
+ const W=x=>x?fr(Math.round(x))+' W':'–',N=['5 minutes','20 minutes','1 heure'],pd=poidsLe(B.now),s=pwSens(B.a,B.b),sh=pwSens(B.h1,B.h2),h0=pwH0(),vise=([a,b])=>[a,b].map(h=>Math.round(B.a*(h-h0)/(150-h0)/5)*5).join(' à ')+' W';
+ const best=(l,rec,c)=>table(['Meilleur effort','Record',c],N.map((n,i)=>{const a=B.top(l,i),z=rec&&B.top(rec,i);return[n,a?`<b>${W(a.w)}</b><br><small>${dj(a.t)}</small>`:'–',z?`${W(z.w)}<br><small>${dj(z.t)}</small>`:'–']}));
+ let h='';if(B.route.length)h+=pwLigne('r','⚡','Puissance en montée','estimée, à 150 bpm',W(B.a),s,B.a,B.b,
+  (B.a?`<p>${s?`<b class="fi-${s}">${PW_MOT[s]}</b> : ${W(B.a)} sur les 6 dernières semaines, contre ${W(B.b)} sur les 6 précédentes, au même cardio.`:`${W(B.a)} sur les 6 dernières semaines. Pas assez de montées avant pour comparer.`} Soit <b>${fr(B.a/pd,1)} W par kilo</b> de ton poids (${fr(pd,1)} kg).</p>`:'<p>Il faut 3 sorties avec des montées à plus de 4 % et du cardio sur 6 semaines.</p>')
+  +(B.a&&B.c?`<p>Il y a un an, à la même saison : ${W(B.c)}. <b class="fi-${pwSens(B.a,B.c)}">${pwPct(B.a,B.c)}</b> en un an. C’est la comparaison la plus juste, car le froid et la route humide pèsent sur les chiffres d’hiver.</p>`:'')
+  +(B.a?`<p><b>Watts à développer en montée</b></p>${table(['Objectif','Cardio','Watts'],[['Endurance',plageFC('cadence')],['Montée',[plageFC('tempo')[0],HRMAX.climb]],['Force (cadence basse)',plageFC('force')]].map(([n,p])=>[n,`${p[0]} à ${p[1]}`,`<b>${vise(p)}</b>`]))}<p class="m">En roulant, guide-toi toujours sur la cadence et le cardio : sans capteur, les watts ne sont pas connus en direct.</p>`:'')
+  +best(B.route,B.recents,'6 semaines')+`<p class="m">Précision : environ 10 % en montée, bien moins sur le plat à cause du vent, non compté ici.</p>
+  <details id="pw-kg"><summary>⚖️ Ajouter un ancien poids</summary><p class="m">Les watts dépendent de ton poids le jour de la sortie. Entre deux pesées, l’application suppose une évolution régulière. Plus ancienne pesée connue : ${Object.keys(plan.poids||{}).sort().map(d=>`${dj(new Date(d+'T12:00:00')/1000)}, ${fr(+plan.poids[d],1)} kg`)[0]||'aucune'}.</p><label class="l">Date<input id="pw-d" type="date" max="${iso(new Date())}"></label><label class="l">Poids en kg<input id="pw-k" type="number" inputmode="decimal" step="0.1" min="40" max="200"></label><button class="p" data-pwkg style="width:100%;margin-top:10px">Ajouter</button></details>`);
+ if(B.ht.length){const l=B.ht.at(-1),m=B.top(B.ht,1);h+=pwLigne('h','🏠','Home-trainer','mesurée, à cardio égal',W(B.h1||m?.w),sh,B.h1,B.h2,`<p>${sh?`<b class="fi-${sh}">${PW_MOT[sh]}</b> : ${W(B.h1)} à 150 bpm sur tes 3 dernières séances comparables (depuis le ${dj(B.d1)}), contre ${W(B.h2)} sur les 3 précédentes.`:'Il faut 6 séances avec assez de cardio pour comparer.'}</p>${best(B.ht,[l],'Dernière séance')}<p class="m">${B.ht.length} séances, la dernière le ${dj(l.t)}. Vrais watts, donnés par l’appareil. Ils ne changent pas tes notes de route : les conditions sont trop différentes.</p>`)}
+ return h+(pwEnCours?'<p class="m" style="margin:8px 4px">Calcul en cours sur tes anciennes sorties : les chiffres vont encore bouger.</p>':'')}
+const dessinerFiche116=dessinerFiche;
+dessinerFiche=function(){const sais=$('pw-kg')?.open&&($('pw-d').value||$('pw-k').value);if(sais&&!fiAnime&&!dessinerFiche.force)return;dessinerFiche116();if(fiAnime||$('pw-r')||$('pw-h'))return;try{
+ const z=$('fi-r0'),t=pwCarte();if(z&&t)z.insertAdjacentHTML('beforebegin',t);
+ const e=fiche().E.at(-1),p=e&&PW.s[e.r.start],m=$('fi-bil')?.querySelector('p.m');if(p?.vm&&m)m.insertAdjacentHTML('afterend',`<p class="m">Vitesse maximale ${fr(p.vm)} km/h · ${p.st} min d’arrêt${p.kc?` · environ ${fr(p.kc)} kcal`:''}</p>`)}catch(x){console.error(x)}};
+$('fiche').addEventListener('click',e=>{const b=e.target.closest('button');if(b?.dataset.pw){const k=b.dataset.pw,d=b.nextElementSibling;d.hidden=!d.hidden;d.hidden?pwOuverts.delete(k):pwOuverts.add(k);b.setAttribute('aria-expanded',!d.hidden)}
+ else if(b&&'pwkg'in b.dataset){const d=$('pw-d').value,v=+$('pw-k').value.replace(',','.');if(!d||d>iso(new Date())||!(v>=40&&v<=200))return fiToast('Vérifie la date et le poids.');(plan.poids??={})[d]=v;savePlan();dessinerFiche.force=1;dessinerFiche();dessinerFiche.force=0;fiToast('Poids ajouté.')}});
+const coach116=coach;coach=()=>{coach116();if(pwPret&&!pwEnCours&&!R&&rides.some(r=>!PW.s[r.start]&&gardes.has(cleFit(r.start))))setTimeout(pwCalcul,1500)};
+</script>
 <style>.gl{font-style:normal;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:2px;cursor:pointer}.gl:focus-visible{outline:3px solid #ffd23f}
 #gl-f{position:fixed;inset:0;z-index:3600;background:#000a;display:flex;align-items:flex-end;justify-content:center}#gl-f>div{background:#12302a;color:#eef6f2;width:100%;max-width:600px;max-height:82vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));box-sizing:border-box;font-size:1.05rem}
 #gl-f h2{margin:0 0 8px;font-size:1.4rem}#gl-f p{margin:0 0 12px}#gl-f .ex{background:#00111a;border-radius:14px;padding:12px 14px}#gl-f button{width:100%;min-height:52px;margin-top:6px}#gl-f dt{font-weight:800;margin-top:14px;color:#ffd23f}#gl-f dd{margin:2px 0 0}</style>
@@ -2566,7 +2641,7 @@ const LEX=[
 ['Braquet','braquets?','La combinaison du plateau (devant) et du pignon (derrière). Un petit braquet est facile à pousser, un grand est dur mais avance plus.','Petit plateau de 28 dents et grand pignon de 36 : ton braquet le plus facile.'],
 ['Charge','charges? (?:récentes?|de fond|des 7 derniers jours|d’entraînement|d’effort)','La quantité d’effort de tes sorties, calculée avec leur durée et ton cœur. Elle sert à doser entraînement et repos.','Une semaine bien plus chargée que d’habitude : le coach allège la suivante.'],
 ['Forme du jour','forme du jour','Ta fraîcheur estimée : tes efforts des 7 derniers jours comparés à ceux des 6 dernières semaines.','Près de 100 % : tu es reposé. Sous 60 % : roule doucement ou repose-toi.'],
-['Ressenti','ressentis?|effort sur 10|RPE','La note que tu donnes à ta sortie, de 1 (très facile) à 10 (à fond).','6 sur 10 : c’était soutenu, mais tu aurais pu continuer.'],
+['Ressenti','ressentis?|effort sur 10|RPE','La dureté de ta sortie, de 1 (très facile) à 10 (à fond). L’application la calcule avec ton cardio et la durée ; tu peux la corriger.','6 sur 10 : c’était soutenu, mais tu aurais pu continuer.'],
 ['Répétition','répétitions?','Un effort que l’on refait plusieurs fois dans la séance.','4 répétitions de 2 minutes : tu fais 4 fois l’effort de 2 minutes.'],
 ['GPX','GPX','Un fichier qui contient le tracé d’un parcours, à suivre sur la carte.','Tu l’importes avant la sortie pour être guidé.'],
 ['FIT','FIT','Le fichier complet enregistré par ton compteur : trajet, vitesse, cœur, cadence, altitude.','Tu l’importes après la sortie pour l’analyse.']];

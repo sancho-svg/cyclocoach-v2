@@ -294,7 +294,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 113</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 114</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -410,7 +410,7 @@ const RAD=Math.PI/180;
 function chargerLeaflet(){return window.L?Promise.resolve():new Promise((ok,ko)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='vendor/leaflet.css';document.head.append(c);const s=document.createElement('script');c.crossOrigin=s.crossOrigin='anonymous';s.src='vendor/leaflet.js';s.onload=ok;s.onerror=ko;document.head.append(s)})}
 const cap=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]),b[0]-a[0])/RAD;
 function turns(r){const o=[];let last=-99;for(let i=1;i<r.length-1;i++){let a=i,b=i;while(a>0&&r[i][3]-r[a][3]<35)a--;while(b<r.length-1&&r[b][3]-r[i][3]<35)b++;const d=((cap(r[i],r[b])-cap(r[a],r[i])+540)%360)-180;let c=i,e=i;while(c>0&&r[i][3]-r[c][3]<15)c--;while(e<r.length-1&&r[e][3]-r[i][3]<15)e++;const net=Math.abs(((cap(r[i],r[e])-cap(r[c],r[i])+540)%360)-180);if(Math.abs(d)>60&&net>35&&r[i][3]-last>60){o.push({i,d});last=r[i][3]}}return o}
-const sensorUI=()=>{if(!R)return;const n=Date.now();for(const[id,ic,at]of[['bcad','🔄 Cadence',sensors.cadAt],['bhr','❤️ Cardio',sensors.hrAt]]){const b=$(id),on=n-at<6000;b.textContent=ic;b.classList.toggle('on',on);b.setAttribute('aria-label',ic+(on?' connecté':' non connecté'))}};
+const sensorUI=()=>{if(!R)return;const n=Date.now();for(const[id,ic,at]of[['bcad','🔄 Cadence',Math.max(sensors.cadAt,sensors.vuCad||0)],['bhr','❤️ Cardio',sensors.hrAt]]){const b=$(id),on=n-at<6000;b.textContent=ic;b.classList.toggle('on',on);b.setAttribute('aria-label',ic+(on?' connecté':' non connecté'))}};
 async function attach(dev,service,char,fn){
  const start=async()=>{const c=await(await(await dev.gatt.connect()).getPrimaryService(service)).getCharacteristic(char);c.oncharacteristicvaluechanged=fn;await c.startNotifications()};
  let tries=0;const again=()=>start().catch(()=>{if(++tries<20)setTimeout(again,4000)});
@@ -2486,6 +2486,53 @@ tick=function(){const b=R?.bloc,M=b&&MODELES[b.kind],effort=b?.phase==='effort',
  if(!R||!effort||R.bloc!==b||b.phase!=='effort'||!vieux)return;const now=Date.now(),[lo,hi]=b.kind==='force'?bornesCad(grille('force')[Math.max(3,cls(pente()))-1]):vieux,cad=now-sensors.cadAt<3500?sensors.cad:0;
  const sens=!cad||now-b.deb<12000?0:cad<lo-2?-1:cad>hi+2?1:0;if(!sens){R.effHors=0;return}if(R.effSens!==sens){R.effSens=sens;R.effHors=now}R.effHors||=now;
  if(now-R.effHors>=6000&&now-(R.effDit||0)>=30000){R.effDit=now;const id=sens<0?'cadence-basse':'cadence-haute';if(VH?.[id])play(id);else synth(sens<0?'Cadence trop basse, accélère un peu.':'Cadence trop haute, ralentis un peu.')}};
+</script>
+<style>#depart{position:absolute;inset:0;z-index:1500;background:#08140f;overflow:auto;text-align:left;padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+#depart h2{font-size:1.5rem;margin:0 0 4px}#depart>p{margin:0 0 10px;font-size:1rem}.dp{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;background:#12261f;border-radius:16px;padding:10px 12px;margin-top:8px;font-size:1rem;line-height:1.35}.dp>i{font-style:normal;font-size:1.35rem}.dp b{display:block}.dp button{font-size:.95rem;padding:10px 12px;margin:0;min-height:46px}
+.dp.ok{border-left:6px solid #4ade80}.dp.mo{border-left:6px solid #ffb020}.dp.ko{border-left:6px solid #ff5c4d}#depart .bas{display:grid;gap:8px;margin-top:14px}#depart .bas button{width:100%;min-height:56px;margin:0;font-size:1.15rem}</style>
+<script>
+/* v114 : contrôle de départ. Il informe et aide à régler, il n'empêche jamais de partir. */
+for(const[k,c]of[['bcad','vuCad'],['bhr','vuHr']]){const f=KINDS[k][2];KINDS[k][2]=e=>{sensors[c]=Date.now();f(e)}}
+/* batterie dépensée par heure : médiane des sorties mesurées, sinon 8 % par prudence */
+const tauxPile=()=>{const l=(plan.pile||[]).map(p=>(p.a-p.b)/p.h).filter(x=>x>0);return l.length?fiMed(l):8};
+/* durée prévue du parcours, à ta vitesse moyenne récente ; inconnue en sortie libre */
+function dureePrevue(){const r=R?.route.pts,l=rides.filter(r=>!r.indoor&&r.dist>5000&&r.time>600).slice(-10);if(!r?.length||!l.length)return null;return r.at(-1)[3]/(sum(l,x=>x.dist)/sum(l,x=>x.time))/3600}
+/* règle : Internet jusqu'à 3 h, mode avion au-delà, ou dès 2 h sous 70 % de batterie */
+function conseilPile(n,h,enLigne){const t=tauxPile(),reste=h===null?null:Math.round(n-t*h),avion=h!==null&&(h>3||(n<70&&h>2));
+ return{pile:n<30||(reste!==null&&reste<10)?'ko':n<50||(reste!==null&&reste<25)?'mo':'ok',reste,avion,reseau:avion&&enLigne?'mo':'ok',
+  dit:avion?(enLigne?'Mode avion conseillé. Rallume ensuite le Bluetooth et la localisation.':'Sans réseau : bon choix pour cette durée.'):h===null?(enLigne?'Garde Internet jusqu’à 3 heures. Au-delà, passe en mode avion.':'Sans réseau. Pour moins de 3 heures, tu peux garder Internet.'):enLigne?'Garde Internet pour cette sortie.':'Sans réseau. Pour cette durée, tu peux garder Internet.'}}
+const hDep=h=>`${Math.floor(h+1/120)} h ${String(Math.round(h*60)%60).padStart(2,'0')}`;
+function lignesDepart(){const D=R.depart,now=Date.now(),L=[],h=D.duree,n=pile?Math.round(pile.level*100):null,net=navigator.onLine!==false;
+ if(n===null)L.push(['mo','🔋','Batterie','Niveau non lisible par l’application : vérifie-le en haut de l’écran.']);
+ else{const c=conseilPile(n,h,net);L.push([pile.charging?'ok':c.pile,'🔋',`Batterie : ${n} %`,(c.pile==='ko'?'Recharge avant de partir, ou emporte une batterie. ':c.pile==='mo'?'Un peu juste. ':'')+(h!==null?`Sortie d’environ ${hDep(h)} : il resterait ${Math.max(0,c.reste)} %${plan.pile?.length?'':' (estimation prudente)'}.`:'')]);L.push([c.reseau,'📶',net?'Internet actif':'Sans Internet',c.dit])}
+ const m=D.carte;L.push([m==='prete'?'ok':m==='non'&&!net?'ko':'mo','🗺️','Carte hors connexion',m==='prete'?'Prête.':m==='cours'?'Téléchargement en cours (jusqu’à 2 minutes)…':m==='echec'?'Échec du téléchargement : réessaie, ou pars en gardant Internet.':m===null?'Vérification…':net?'Pas encore prête.':'Absente : reconnecte Internet pour la préparer.',net&&(m==='non'||m==='echec')?['carte','Préparer']:null]);
+ const cap=(vu,k,i,t,aide,v)=>{const on=now-(vu||0)<10000;L.push([on?'ok':'mo',i,t,on?`Connecté${v?` : ${v}`:''}.`:aide,on?null:[k,'Associer']])};
+ cap(sensors.vuCad,'bcad','🔄','Capteur de cadence','Fais tourner les pédales pour le réveiller.',now-sensors.cadAt<4000&&sensors.cad?sensors.cad+' tr/min':'');
+ cap(sensors.vuHr,'bhr','❤️','Capteur cardio','Mets la ceinture, humidifiée, puis attends quelques secondes.',sensors.hr?sensors.hr+' bpm':'');
+ /* ordre voulu : capteurs d'abord en Bluetooth, Dura ensuite en ANT+ */
+ if(now-(sensors.vuCad||0)<10000&&now-(sensors.vuHr||0)<10000)L.at(-1)[3]+=' Tu peux allumer le Dura.';
+ L.push(D.gps===null?['mo','📍','Position GPS',D.refus?'Localisation refusée ou coupée : active-la dans le téléphone.':'Recherche en cours : reste dehors, à ciel dégagé.']:[D.gps<=40&&now-D.gpsAt<15000?'ok':'mo','📍','Position GPS',`Trouvée, à ${Math.round(D.gps)} m près${D.gps>40?' : attends un peu, c’est encore imprécis':''}.`]);
+ L.push([VH?'ok':'mo','🔊','Voix d’Antoine',VH?'Installée. Pense à monter le son.':'Absente : la voix du téléphone la remplacera.']);return L}
+function dessinerDepart(){const z=$('depart');if(!z)return;if(!R||R.t0||!R.depart)return fermerDepart();const L=lignesDepart(),k=L.filter(x=>x[0]==='ko').length,m=L.filter(x=>x[0]==='mo').length;
+ const t=`<h2>${k?'⛔ À régler avant de partir':m?'⚠️ Encore un détail':'✅ Tout est prêt'}</h2><p>${k||m?`${k+m} point${k+m>1?'s':''} à vérifier. Tu peux partir quand même.`:'Bonne sortie !'}</p>`+L.map(([c,i,a,b,x])=>`<div class="dp ${c}"><i aria-hidden="true">${i}</i><span><b>${a}</b>${b}</span>${x?`<button data-dp="${x[0]}">${x[1]}</button>`:''}</div>`).join('');
+ const e=z.firstElementChild;if(e._t!==t){e._t=t;e.innerHTML=t}}
+function fermerDepart(){$('depart')?.remove();const D=dessinerDepart.D;if(D){clearInterval(D.h);if(D.w!==undefined)navigator.geolocation?.clearWatch(D.w);dessinerDepart.D=null}}
+function ouvrirDepart(k){fermerDepart();const moi=R,D=R.depart=dessinerDepart.D={cle:k,duree:dureePrevue(),carte:null,gps:null,gpsAt:0};
+ const z=document.createElement('div');z.id='depart';z.innerHTML='<div aria-live="off"></div><div class="bas"><button class="p" data-dp="go">▶ Démarrer</button><button data-dp="voir">Voir la carte</button><button data-dp="quit">Quitter</button></div>';$('ride').append(z);
+ const voirCarte=()=>(k?prete(k).then(x=>x||dbDo('readonly',s=>s.get('zone')).then(()=>null)):dbDo('readonly',s=>s.get('zone'))).then(x=>{D.carte=x?'prete':'non';dessinerDepart()}).catch(()=>{D.carte='non'});voirCarte();
+ if(navigator.geolocation)D.w=navigator.geolocation.watchPosition(p=>{D.gps=p.coords.accuracy;D.gpsAt=Date.now();if(R===moi&&!R.t0&&R.map&&R.follow!==false&&p.coords.accuracy<200&&!R.track.length){const q=[p.coords.latitude,p.coords.longitude];R.me?.setLatLng(q);R.map.setView(q,R.zoom||17,{animate:false})}},()=>{D.refus=true},{enableHighAccuracy:true,maximumAge:2000});
+ D.h=setInterval(dessinerDepart,1000);dessinerDepart();
+ z.addEventListener('click',async e=>{const a=e.target.closest('[data-dp]')?.dataset.dp;if(!a)return;
+  if(a==='go'){fermerDepart();$('go').click()}else if(a==='voir')fermerDepart();else if(a==='quit'){fermerDepart();$('quit').click()}
+  else if(a==='carte'){D.carte='cours';dessinerDepart();try{if(k){await prepare(k);D.carte='prete'}else{await preparerZone();D.carte=zoneMeta?'prete':'echec'}}catch(x){D.carte='echec'}dessinerDepart()}
+  else if(!navigator.bluetooth)e.target.textContent='Indisponible';else pair(a)})}
+const open114=openRide;
+openRide=async f=>{const k=f?null:choisi,p=open114(f);if(R&&!R.t0)ouvrirDepart(k&&ROUTES[k]?k:null);const moi=R;await p;if(R&&R===moi&&!R.t0&&R.depart&&!R.depart.duree){R.depart.duree=dureePrevue();dessinerDepart()}};
+/* batterie au départ et à l'arrivée, pour connaître la vraie consommation */
+addEventListener('click',e=>{if(e.target.id==='go'){fermerDepart();if(R)R.pile0=pile&&!pile.charging?{n:pile.level,t:Date.now(),avion:navigator.onLine===false}:null}},true);
+const finish114=finish;
+finish=function(){const p=R?.pile0,h=p?(Date.now()-p.t)/36e5:0;let t='';if(p&&pile&&!pile.charging&&h>=.33&&pile.level<p.n){const x={d:iso(new Date()),a:Math.round(p.n*100),b:Math.round(pile.level*100),h:Math.round(h*100)/100,avion:p.avion?1:0};plan.pile=[...(plan.pile||[]),x].slice(-10);savePlan();t=`🔋 Batterie : ${x.a} % au départ, ${x.b} % à l’arrivée, soit ${fr((x.a-x.b)/x.h,1)} % par heure.`}
+ finish114();const d=$('arrivee');if(t&&d){const q=document.createElement('p');q.textContent=t;(d.querySelector('[data-fermer]')||d.lastElementChild)?.before(q)}};
 </script>
 <style>.gl{font-style:normal;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:2px;cursor:pointer}.gl:focus-visible{outline:3px solid #ffd23f}
 #gl-f{position:fixed;inset:0;z-index:3600;background:#000a;display:flex;align-items:flex-end;justify-content:center}#gl-f>div{background:#12302a;color:#eef6f2;width:100%;max-width:600px;max-height:82vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));box-sizing:border-box;font-size:1.05rem}

@@ -93,7 +93,12 @@ with sync_playwright() as p:
     g.evaluate("""()=>{Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition:ok=>{window.GEOTEST=ok;return 1},clearWatch(){},getCurrentPosition(){}}})}""")
     g.evaluate("openRide()"); g.wait_for_timeout(1500)
     controle('écran de sortie ouvert', g.is_visible('#go'))
-    g.click('#go'); g.wait_for_timeout(300)
+    t = g.inner_text('#depart'); controle('contrôle de départ : tous les points affichés', all(x in t for x in ('Batterie', 'Carte hors connexion', 'Capteur de cadence', 'Capteur cardio', 'Position GPS', 'Voix d’Antoine')), t)
+    g.evaluate("sensors.vuCad=sensors.vuHr=Date.now();sensors.hr=72;dessinerDepart()"); controle('contrôle de départ : capteurs reconnus', g.inner_text('#depart').count('Connecté') == 2 and '72 bpm' in g.inner_text('#depart'))
+    c_ = g.evaluate("()=>{const p=plan.pile;plan.pile=[];const f=(n,h,e)=>{const c=conseilPile(n,h,e);return[c.pile,c.avion,c.reseau]},o=[f(90,2.5,true),f(90,4,true),f(90,4,false),f(65,2.5,true),f(25,1,true),f(90,null,true)];plan.pile=p;return o}")
+    controle('batterie : ta règle des 3 heures appliquée', c_ == [['ok',False,'ok'],['ok',True,'mo'],['ok',True,'ok'],['ok',True,'mo'],['ko',False,'ok'],['ok',False,'ok']], c_)
+    if os.environ.get('CAPTURE'): g.screenshot(path=os.environ['CAPTURE'].replace('.png', '-depart.png'))
+    g.click('#depart [data-dp=go]'); g.wait_for_timeout(300)
     for i in range(0, 40):
         g.evaluate("""(i)=>window.GEOTEST&&GEOTEST({coords:{latitude:45+i*0.00018,longitude:1,altitude:50,accuracy:5,speed:6,heading:0},timestamp:Date.now()})""", i)
         g.wait_for_timeout(100)
@@ -235,6 +240,7 @@ with sync_playwright() as p:
     # --- sortie terminée au téléphone : la fiche bouge tout de suite, puis le FIT prend la place
     g.evaluate("""async()=>{await openRide(true);document.getElementById('go').click();const t0=Date.now()-1800e3;R.t0=t0;R.track=[];let d=0,a=100;
       for(let i=0;i<1800;i++){const up=(i/300|0)%2,v=up?4:8;d+=v;a+=up?v*.05:-v*.025;R.track.push([(45+d/111195)*RAD,1*RAD,a+Math.sin(i)*2,d,t0+i*1000,80,up?150:125,null])}R.dist=d;window.T0=Math.floor(t0/1000);finish()}"""); g.wait_for_timeout(500)
+    controle('contrôle de départ refermé au démarrage', g.locator('#depart').count() == 0)
     controle('sortie du téléphone analysée', g.evaluate("plan.prov.length===1&&plan.prov[0].cl.length>=2&&plan.prov[0].gain<260"), g.evaluate("plan.prov.map(p=>[p.cl.length,p.gain,p.dist])"))
     g.click('#arrivee [data-fermer]'); g.wait_for_timeout(1500)
     controle('fiche ouverte dès la fin de sortie', g.is_visible('#fiche') and 'Mesuré par le téléphone' in g.inner_text('#fi-bil'))

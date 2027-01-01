@@ -294,7 +294,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 112</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 113</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -326,7 +326,7 @@ async function meteo(k,h){
  if(navigator.onLine===false)throw 0;
  const j=await(await fetch(u,{cache:'no-store'})).json(),q=j.hourly,i=+h.slice(0,2);
  return`${k.slice(8)}/${k.slice(5,7)} à ${i} h (${gpxStart[k]?'départ du GPX':'Lisieux'}) : ${fr(q.temperature_2m[i])} °C, pluie ${fr(q.precipitation_probability[i])} %, vent ${fr(q.wind_speed_10m[i])} km/h, rafales ${fr(q.wind_gusts_10m[i])} km/h.${q.temperature_2m[i]<=3?' Risque de verglas : prudence, reporte si la route brille.':''} Consulté le ${new Date().toLocaleString('fr-FR')} (source Open-Meteo).`}
-function lignesCadence(){try{return[['Endurance','endu'],['Montées','climb']].map(([n,t])=>`<p class="m">${n} : ${(plan.fige?plan.fige.map(c=>`${c-3}-${c+3}`):grille(t)).join(', ')}</p>`).join('')}catch(e){return''}}
+function lignesCadence(){try{return[['Endurance','endu'],['Fluidité','fluide'],['Montée','climb'],['Force, pendant les efforts','force']].map(([n,t])=>`<p class="m">${n} : ${(plan.fige&&(t==='endu'||t==='climb')?plan.fige.map(c=>`${c-3}-${c+3}`):grille(t)).join(', ')}</p>`).join('')}catch(e){return''}}
 function extras(){
  const w=Object.entries(plan.poids||{}).filter(x=>x[1]>0).sort(),j=plan.journal||[];
  const lo=Math.min(...w.map(x=>+x[1]))-1,hi=Math.max(...w.map(x=>+x[1]))+1;
@@ -393,13 +393,13 @@ function bilanCard(){const r=rides.filter(r=>!r.indoor&&r.ct>0).at(-1);if(!r)ret
  const d=jour(r),s=(plan.seances||{})[d],x=(plan.ressenti||{})[d];let body;
  if(!s)body='<p>Pas de séance prévue enregistrée pour cette date : aucun contrôle des cadences.</p>';
  else{const inside=(v,[a,b])=>v<a?'sous la cible':v>b?'au-dessus':'respecté';let all=0,ok=0;const rows=[];
-  s.cad.forEach((g,i)=>{const h=r.c[i+1].h;if(!h)return;const[lo,hi]=g.split('-').map(Number);let t=0,y=0;for(const[c,n]of Object.entries(h)){t+=n;if(c>=lo&&c<=hi)y+=n}if(t<60)return;all+=t;ok+=y;rows.push([CL[i+1],g,fr(y/t*100)+' %'])});
+  s.cad.forEach((g,i)=>{const h=r.c[i+1].h;if(!h||(s.obj==='force'&&i>1))return;const[lo,hi]=g.split('-').map(Number);let t=0,y=0;for(const[c,n]of Object.entries(h)){t+=n;if(c>=lo&&c<=hi)y+=n}if(t<60)return;all+=t;ok+=y;rows.push([CL[i+1],g,fr(y/t*100)+' %'])});
   body=`<p>${esc(s.name)}<br>Distance ${fr(r.dist/1000,1)} km : ${inside(r.dist/1000,s.km)}<br>D+ ${fr(r.gain)} m : ${inside(r.gain,s.up)}</p>`+(all?`<p><b>${fr(ok/all*100)} % du temps de pédalage dans la cible</b></p>${table(['Pente','Cible','Respect'],rows)}`:'<p>Réimporte ce FIT pour contrôler les cadences.</p>')}
  return`<div class="vs card2" id="bilanS"><h2>Bilan du ${date(r)}</h2>${body}<details${x?'':' open'} data-d="${d}"><summary>Mon ressenti${x?` : effort ${Number(x.e)}/10`:''}</summary>${sel('r-e','Effort sur 10',[...Array(10)].map((_,i)=>i+1),x?x.e-1:4)}${sel('r-d','Douleurs',['Aucune','Légères','Fortes'],x?.d??0)}<button id="rok" data-d="${d}" class="p">Enregistrer</button></details></div>`}
 const coach3=coach;
 coach=()=>{coach3();
  const t=iso(new Date());plan.seances??={};
- for(const s of sessions()||[]){if(s.rest||rides.some(r=>jour(r)===s.key))continue;plan.seances[s.key]={name:s.name,cad:s.cad,km:s.km,up:s.up}}
+ for(const s of sessions()||[]){if(s.rest||rides.some(r=>jour(r)===s.key))continue;plan.seances[s.key]={name:s.name,obj:s.obj,cad:s.cad,km:s.km,up:s.up}}
  for(const k of Object.keys(plan.seances))if(k>=t&&!plan.dispo[k])delete plan.seances[k];
  savePlan();
  $('coach').insertAdjacentHTML('afterbegin',formCard());$('coach').insertAdjacentHTML('beforeend',bilanCard())};
@@ -578,7 +578,7 @@ function adapt(){
   if(!s||r.indoor||!r.ct||plan.evalue[d]||(!x&&Date.now()/1000-r.start<2*86400))continue;
   plan.evalue[d]=1;changed=true;
   const hard=x&&(x.e>=8||x.d===2),easy=x&&x.e<=6&&x.d===0,delta=[0,0,0,0,0,0,0],why=[];
-  s.cad.forEach((g,i)=>{const v=pasCadence(r,i,g,x);if(!v)return;const step=v.step,cur=plan.delta[i]||0;
+  if(!['force','fluide'].includes(s.obj))s.cad.forEach((g,i)=>{const v=pasCadence(r,i,g,x);if(!v)return;const step=v.step,cur=plan.delta[i]||0;
    if(step&&Math.abs(cur+step)<=6){delta[i]=step;why.push(`${CL[i+1]} ${step>0?'+1':'−1'} (${v.motif})`)}});
   let vol=0;if(hard)vol=-.05;else if(easy&&r.dist/1000>=s.km[0]*.9)vol=.03;
   vol=Math.round((Math.min(1.2,Math.max(.8,plan.vol+vol))-plan.vol)*100)/100;
@@ -598,7 +598,7 @@ openRide=async f=>{const p=open1(f);if(!R){return p}
  const map=$('map'),box=document.createElement('div');box.id='mapbox';map.before(box);box.append(map);
  $('ride').insertAdjacentHTML('beforeend',`<div id="r-tools"><button id="recentre">◎ Recentrer</button><button id="cap">${R.cap?'⬆ Sens de marche':'N Nord en haut'}</button></div><div id="r-banner" hidden></div><div id="r-attr">© OpenStreetMap</div>`);
  layout();await p;if(!R?.map)return;R.map.attributionControl.remove();layout();R.map.on('dragstart',()=>{R.follow=false})};
-function layout(){const box=$('mapbox'),panel=$('panel');if(!box||!panel)return;const h=Math.max(180,innerHeight-panel.offsetHeight),w=innerWidth,side=R.cap?Math.ceil(Math.hypot(w,h)):0,m=$('map');
+function layout(){const box=$('mapbox'),panel=$('panel');if(!R||!box||!panel)return;const h=Math.max(180,innerHeight-panel.offsetHeight),w=innerWidth,side=R.cap?Math.ceil(Math.hypot(w,h)):0,m=$('map');
  box.style.height=h+'px';Object.assign(m.style,R.cap?{width:side+'px',height:side+'px',left:(w-side)/2+'px',top:(h-side)/2+'px'}:{width:w+'px',height:h+'px',left:'0px',top:'0px',transform:'none'});
  R.map?.invalidateSize();if(R.map){R.cap?R.map.dragging.disable():R.map.dragging.enable()}}
 const pos1=position;
@@ -622,7 +622,7 @@ bilanCard=()=>{const r=rides.filter(r=>!r.indoor&&r.dist>=100&&r.ct>0).at(-1);if
  const hr=r.ht?r.hr/r.ht:0,cad=r.cad/r.ct,km=r.dist/1000;
  if(s){const bornes=(v,[a,b],nom,u)=>v<a?(v>=a*.9?mieux:rate).push(`${nom} : ${fr(v)} ${u}, pour ${fr(a)} à ${fr(b)} prévus.`):v>b*1.15?mieux.push(`${nom} : ${fr(v)} ${u}, nettement plus que les ${fr(b)} prévus. Attention à la fatigue.`):ok.push(`${nom} atteint : ${fr(v)} ${u}.`);
   bornes(km,s.km,'Distance','km');bornes(r.gain,s.up,'Dénivelé','m');
-  s.cad.forEach((g,i)=>{const h=r.c[i+1]?.h;if(!h)return;const[lo,hi]=g.split('-').map(Number);let t=0,y=0,bas=0;for(const[c,n]of Object.entries(h)){t+=n;if(c>=lo&&c<=hi)y+=n;else if(c<lo)bas+=n}if(t<180)return;
+  s.cad.forEach((g,i)=>{const h=r.c[i+1]?.h;if(!h||(s.obj==='force'&&i>1))return;const[lo,hi]=g.split('-').map(Number);let t=0,y=0,bas=0;for(const[c,n]of Object.entries(h)){t+=n;if(c>=lo&&c<=hi)y+=n;else if(c<lo)bas+=n}if(t<180)return;
    const p=y/t,ou=CL[i+1]==='Plat'?'Sur le plat':`Dans le ${CL[i+1]}`,sens=bas>(t-y)/2?'plutôt trop bas':'plutôt trop haut';
    (p>=.6?ok:p>=.35?mieux:rate).push(`${ou}, tu as tenu la cible ${g} tr/min ${fr(p*100)} % du temps${p<.6?', '+sens:''}.`)});
   const max=HRMAX[/Montées/.test(s.name)?'climb':/Récup/.test(s.name)?'easy':'endu'];
@@ -1806,7 +1806,7 @@ sessions=()=>{const l=sessions82();if(!l)return l;const recents=bilans().filter(
  for(const s of l){if(!s.blocs||s.blocs.kind==='reference'||(s.key===auj&&plan.frac?.[auj]?.n))continue;
   const c=choisirType(recents);recents.push(c.kind);const M=MODELES[c.kind],[n,on,off]=M.niv[niveau(c.kind)],q=libelle(M,n,on,off);
   s.blocs={kind:c.kind,n,on,off};s.name=`${s.type==='climb'?'Montées (VAM)':'Endurance'} + ${M.nom.toLowerCase()} ${q}`;
-  s.steps=`Échauffement 15 min, puis ${M.nom.toLowerCase()} ${q} à ${M.rpe}/10 de ressenti${M.cote?', dans une côte':''}${M.cad?`, à ${M.cad[0]}-${M.cad[1]} tr/min`:''}, puis retour au calme. Tout est annoncé au GPS.`;
+  s.steps=`Échauffement 15 min, puis ${M.nom.toLowerCase()} ${q} à ${M.rpe}/10 de ressenti${M.cote?', dans une côte':''}${c.kind==='force'?', à cadence basse selon la pente':M.cad?`, à ${M.cad[0]}-${M.cad[1]} tr/min`:''}, puis retour au calme. Tout est annoncé au GPS.`;
   s.hr=`guide-toi au ressenti (${M.rpe}/10) ; ${M.hr} bpm au maximum`;s.why=`But : ${M.but}. Choisi parce que ${c.pourquoi}. Contenu : ${s.steps}`}
  return l};
 /* déroulé des formats courts : les répétitions s'enchaînent, avec « Effort » et « Dernière répétition » */
@@ -1904,7 +1904,7 @@ function avis(g){const k=cls(g.ref.g/g.ref.l*100),l=g.e.filter(x=>x.c>=55&&x.c<=
 const grille0=grille;
 grille=type=>ajuster(grille0(type));
 const open83=openRide;
-openRide=async f=>{const p=open83(f),moi=R;await p;if(R&&R===moi&&R.route?.cad&&!plan.fige)R.route.cad=ajuster(R.route.cad)};
+openRide=async f=>{const p=open83(f),moi=R;await p;if(R&&R===moi&&!f&&choisi){const s=(sessions()||[]).find(x=>x.key===choisi);if(s?.cad)R.route.cad=s.cad}};/* la grille suit l'objectif de la séance */
 function carteCad(){const c=$('coach');if(plan.fige)return;
  /* plages acceptées avant la version 103, avec une comparaison qui ne tenait pas compte de l'effort : à confirmer une fois */
  const V=Object.entries(CAD().v);if(!CAD().revu){if(!V.length)CAD().revu=1;else{const d=document.createElement('div');d.className='vs an';d.id='cadr';
@@ -2159,7 +2159,7 @@ function commentaireBloc(d){const b=(plan.blocs||{})[d];if(!b?.reps?.length)retu
  const M=MODELES[b.kind],moy=k=>{const v=b.reps.map(r=>r[k]).filter(x=>x>0);return v.length?sum(v,x=>x)/v.length:0},hr=moy('hr'),cad=moy('cad'),vit=moy('kmh'),v=M.cote?moy('vam'):0,L=[];
  L.push(`${b.reps.length} répétition${b.reps.length>1?'s':''} sur ${b.n}, ${mmss(Math.round(moy('s')))}${b.reps.length>1?' chacune en moyenne':''}, à ${fr(vit,1)} km/h.`);
  if(hr)L.push(`<b>Cœur ${fr(hr)} bpm</b> (${fr(hr/seuil()*100)} % de ton seuil) : ${hr>M.hr?`au-dessus des ${M.hr} bpm prévus, pars un peu moins fort la prochaine fois.`:hr<M.hr-15?`bien sous les ${M.hr} bpm prévus, tu avais de la marge.`:`sous les ${M.hr} bpm prévus, effort bien dosé.`}`);
- const pente=v&&vit?v/(vit*10):0,prevu=M.cad?`${M.cad[0]}-${M.cad[1]}`:pente>=1?(plan.seances||{})[d]?.cad?.[cls(pente)-1]:null;
+ const pente=v&&vit?v/(vit*10):0,prevu=b.kind==='force'&&pente>=3?grille('force')[cls(pente)-1]:M.cad?`${M.cad[0]}-${M.cad[1]}`:pente>=1?(plan.seances||{})[d]?.cad?.[cls(pente)-1]:null;
  if(cad&&prevu){const[a,z]=prevu.split('-').map(Number);L.push(`<b>Cadence ${fr(cad)} tr/min</b>, pour ${prevu} prévus : ${cad>z+1?`tu as mouliné plus que prévu${hr&&hr<=M.hr?', et ton cœur est resté sous la limite':''}.`:cad<a-1?'tu as tourné moins vite que prévu, prends un braquet plus petit.':'dans la cible.'}`)}
  else if(cad)L.push(`<b>Cadence ${fr(cad)} tr/min</b>.`);
  if(v)L.push(`<b>VAM ${fr(v)} m/h</b> sur environ ${fr(pente,1)} % de pente${hr?`, soit ${fr(v/60/hr*100,2)} m montés pour 100 battements`:''}.`);
@@ -2288,7 +2288,7 @@ const FI=[
  {n:'Endurance',i:'🔋',s:'Baroudeur',K:40,a:.15,seance:null,longue:1,e:'une sortie plus longue que d’habitude, à allure tranquille, en mangeant toutes les 45 minutes. Indique un jour à 4 h ou plus dans Planning.',vide:'Il faut au moins 1 h 30 de selle pour juger ta fin de sortie.'},
  {n:'Résistance',i:'🔥',s:'Combatif',K:50,a:.15,seance:'pyramide',e:'une séance de pyramide (1, 2, 3, 2 puis 1 minute d’effort, avec du repos entre chaque) ou de trente-trente (30 secondes vite, 30 secondes tranquilles, 10 fois).',vide:'Pas de côte montée près de ton seuil.'},
  {n:'Récupération',i:'❤️',s:'',K:35,a:.12,seance:null,e:'une vraie sortie souple le lendemain d’un effort dur, et du sommeil.',vide:'Pas de sommet franchi avec un cardio assez haut pour mesurer sa baisse.'},
- {n:'Vélocité',i:'🔄',s:'',K:120,a:.15,seance:'cadence',e:'4 fois 2 minutes à cadence élevée, avec un petit braquet.',vide:'Cadence non enregistrée.'},
+ {n:'Vélocité',i:'🔄',s:'',K:120,a:.15,seance:'cadence',e:'4 fois 2 minutes à cadence élevée, avec un petit braquet.',vide:'Cadence non mesurée, ou basse exprès un jour de force.'},
  {n:'Régularité',i:'📅',s:'',K:0,a:1,seance:null,e:'garde 3 séances par semaine, renforcement compris.',vide:''}];
 const FI_CAT=[['Amateur',0],['Confirmé',60],['Semi-pro',70],['Pro',80],['Élite',90]];
 const fiMed=l=>{const s=[...l].sort((a,b)=>a-b);return s.length?s[s.length>>1]:NaN};
@@ -2315,7 +2315,7 @@ function fiMesures(r,liste){const M=Array(8).fill(null);if(r.indoor||r.dist<1000
  m=cote(C.filter(c=>c.t>=120&&c.h>=S*.92),W);if(m)M[4]={x:m.x,t:'Près de ton seuil : '+m.t};
  /* un cœur parti de plus haut perd forcément plus de battements : on compare la part perdue, pas le nombre */
  const R6=(r.cl||[]).filter(c=>c.r>=3&&c.h1>100);if(R6.length)M[5]={x:fiMed(R6.map(c=>c.r/(c.h1-90))),t:`Après tes sommets, ton cœur passe de ${fr(fiMed(R6.map(c=>c.h1)))} à ${fr(fiMed(R6.map(c=>c.h1-c.r)))} bpm en une minute, à cardio de départ comparable`};
- let t=0,y=0,c0=0;for(let k=1;k<8;k++){const q=r.c[k];if(q?.ct>=60){t+=q.ct;y+=q.cad/GRILLE.climb[k-1];c0+=q.cad}}if(t>=900)M[6]={x:y/t,t:`Cadence moyenne ${fr(c0/t)} tr/min, hors descentes`};
+ let t=0,y=0,c0=0;for(let k=1;k<8;k++){const q=r.c[k];if(q?.ct>=60){t+=q.ct;y+=q.cad/GRILLE.climb[k-1];c0+=q.cad}}if(t>=900&&plan.blocs?.[jour(r)]?.kind!=='force')M[6]={x:y/t,t:`Cadence moyenne ${fr(c0/t)} tr/min, hors descentes`};
  return M}
 /* sorties enregistrées par le téléphone et pas encore remplacées par leur FIT */
 const fiProv=()=>(plan.prov||[]).filter(p=>!rides.some(r=>Math.abs(r.start-p.start)<3600));
@@ -2459,6 +2459,34 @@ const tick111=tick;
 tick=function(){if(R?.t0){try{preparerCote(Date.now()-sensors.cadAt<3500?sensors.cad:null)}catch(e){console.error(e);R.prep=null}}tick111();
  if(!R?.t0||!R.prep||R.off)return;const x=$('r-target'),o=$('r-order');if(x)x.textContent=`${R.prep.vise-2}-${R.prep.vise+3}`;if(o)o.textContent='Mouline : montée !'};
 </script>
+<style>.gr-j{border:2px solid #35b58a;border-radius:14px;padding:10px 12px;margin:10px 0}.gr-j p{margin:4px 0}.gr-j .wrap{margin-top:8px}.gr-j th,.gr-j td{white-space:normal;padding:7px 5px}</style>
+<script>
+/* v113 : une grille de cadence par objectif d'entraînement.
+   Repères d'entraîneur, pas des lois : haute pour la fluidité, basse pour la force, et toujours décroissante avec la pente.
+   Sur les fortes pentes, l'endurance descend plus bas que la montée : sans forcer, le plus petit braquet ne permet pas de tourner vite.
+   Les adaptations du coach (plan.delta) ne touchent qu'endurance et montée ; les cadences acceptées sur une même côte, que la montée. */
+Object.assign(GRILLE,{endu:[92,91,88,85,80,75,70],fluide:[95,94,92,89,84,78,72],force:[84,80,75,70,67,64,63]});
+const OBJ={endu:['Endurance','tourner les jambes sans forcer, pour durer','Petit effort, jambes souples.'],fluide:['Fluidité','apprendre à tourner vite et rond','Vitesse facile, sans rebondir sur la selle.'],climb:['Montée','grimper vite en ménageant ton cœur','Cadence régulière du bas au sommet.'],force:['Force','renforcer les cuisses avec une cadence basse','Seulement pendant les efforts en côte. Arrête si tes genoux te font mal.']};
+const grille83=grille;
+grille=type=>{if(type==='force'||type==='fluide')return GRILLE[type].map(ecrit);return type==='climb'?grille83('climb'):grille0('endu')};
+const objectifDe=s=>{const k=s.blocs?.kind;if(k==='force')return'force';if(k==='cadence'||k==='rythme'||(!k&&/vélocité|cadence/i.test(s.name)))return'fluide';return s.type==='climb'?'climb':'endu'};
+const sessions113=sessions;
+/* jour de force : la grille de force vaut pendant les efforts, la grille d'endurance entre les efforts */
+sessions=()=>{const l=sessions113();if(l)for(const s of l){if(!s.cad)continue;s.obj=objectifDe(s);if(!plan.fige||s.obj==='fluide')s.cad=grille(s.obj==='force'?'endu':s.obj);s.cadEffort=s.obj==='force'?grille('force'):null}return l};
+const carteObjectif=s=>{const o=OBJ[s.obj],M=s.blocs&&MODELES[s.blocs.kind],f=s.obj==='force';
+ return`<div class="gr-j"><p><b>🎯 Grille du jour : ${o[0]}</b></p><p>But : ${o[1]}. ${o[2]}</p>${f?table(['Pente','Pendant l’effort','Entre les efforts'],s.cad.map((c,i)=>[CL[i+1],i>1?`<b>${s.cadEffort[i]}</b>`:'–',c])):table(['Pente','tr/min'],s.cad.map((c,i)=>[CL[i+1],`<b>${c}</b>`]))}${!f&&M?.cad?`<p>Pendant les efforts : <b>${M.cad[0]}-${M.cad[1]} tr/min</b>.</p>`:''}</div>`};
+const coach113=coach;
+coach=()=>{coach113();const c=$('coach');(sessions()||[]).forEach((s,i)=>{if(!s.obj)return;const d=c.querySelector(`details[data-k="${s.key}"]`);if(d){const v=d.querySelector('details.cad');if(v)v.outerHTML=carteObjectif(s);else d.querySelector('summary')?.insertAdjacentHTML('afterend',carteObjectif(s))}
+  if(!i)c.querySelector('.hero .tiles')?.insertAdjacentHTML('afterend',`<p>🔄 Cadence du jour : grille <b>${OBJ[s.obj][0].toLowerCase()}</b>${s.obj==='force'?', basse pendant les efforts':''}.</p>`)})};
+/* pendant la sortie : en force, la cible de l'effort suit la pente ; une correction est dite si la cadence sort franchement de la cible */
+const tick113=tick;
+tick=function(){const b=R?.bloc,M=b&&MODELES[b.kind],effort=b?.phase==='effort',vieux=M?.cad;
+ if(effort&&b.kind==='force')M.cad=bornesCad(grille('force')[Math.max(3,cls(pente()))-1]);
+ try{tick113()}finally{if(M)M.cad=vieux}
+ if(!R||!effort||R.bloc!==b||b.phase!=='effort'||!vieux)return;const now=Date.now(),[lo,hi]=b.kind==='force'?bornesCad(grille('force')[Math.max(3,cls(pente()))-1]):vieux,cad=now-sensors.cadAt<3500?sensors.cad:0;
+ const sens=!cad||now-b.deb<12000?0:cad<lo-2?-1:cad>hi+2?1:0;if(!sens){R.effHors=0;return}if(R.effSens!==sens){R.effSens=sens;R.effHors=now}R.effHors||=now;
+ if(now-R.effHors>=6000&&now-(R.effDit||0)>=30000){R.effDit=now;const id=sens<0?'cadence-basse':'cadence-haute';if(VH?.[id])play(id);else synth(sens<0?'Cadence trop basse, accélère un peu.':'Cadence trop haute, ralentis un peu.')}};
+</script>
 <style>.gl{font-style:normal;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:2px;cursor:pointer}.gl:focus-visible{outline:3px solid #ffd23f}
 #gl-f{position:fixed;inset:0;z-index:3600;background:#000a;display:flex;align-items:flex-end;justify-content:center}#gl-f>div{background:#12302a;color:#eef6f2;width:100%;max-width:600px;max-height:82vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));box-sizing:border-box;font-size:1.05rem}
 #gl-f h2{margin:0 0 8px;font-size:1.4rem}#gl-f p{margin:0 0 12px}#gl-f .ex{background:#00111a;border-radius:14px;padding:12px 14px}#gl-f button{width:100%;min-height:52px;margin-top:6px}#gl-f dt{font-weight:800;margin-top:14px;color:#ffd23f}#gl-f dd{margin:2px 0 0}</style>
@@ -2477,6 +2505,8 @@ const LEX=[
 ['VAM','VAM','Vitesse de montée : le nombre de mètres de dénivelé que tu gagnerais en une heure à ce rythme.','Une côte de 70 m de haut montée en 6 minutes donne 700 m/h.'],
 ['Seuil','seuil','La limite entre un effort dur mais tenable et un effort que tu ne peux pas garder longtemps. Au-dessus, les jambes brûlent vite.',()=>`Dans tes réglages, ton seuil est à ${seuil()} battements par minute.`],
 ['Zones cardiaques','zones? (?:cardio|cardiaques?|FC|[1-6])','Ton effort rangé en 6 niveaux d’après tes battements de cœur, du plus facile (1) au maximum (6).',()=>{const b=bornesZ();return`Ta zone 2, l’endurance, va de ${b[0]} à ${b[1]-1} battements par minute.`}],
+['Fluidité','fluidité','Savoir tourner les jambes vite et rond, sans à-coups et sans forcer.','95 tours par minute sur le plat, sans rebondir sur la selle.'],
+['Force','(?:la|en|de) force','Ce que tes cuisses arrivent à pousser. On la travaille en côte, avec une cadence basse, sur des efforts courts.','2 minutes de montée à 70 tours par minute, puis repos.'],
 ['Endurance','endurance','Rouler longtemps à une allure facile, où tu peux parler normalement. C’est la base de tout l’entraînement.','Une sortie de 2 heures sans jamais être essoufflé.'],
 ['Cadence','cadences?','Le nombre de tours de pédale par minute. Une cadence haute fatigue moins les muscles, une cadence basse demande plus de force.','85 tours par minute sur le plat, un peu moins en côte.'],
 ['tr/min','tr/min','Tours de pédale par minute : l’unité de la cadence.','85 tr/min : ton pied fait 85 tours complets en une minute.'],

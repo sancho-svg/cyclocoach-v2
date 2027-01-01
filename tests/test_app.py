@@ -195,6 +195,18 @@ with sync_playwright() as p:
     controle('explication affichée', '1 minute, 2 minutes, 3 minutes' in g.inner_text('#gl-f')); g.click('#gl-f [data-gx]')
     controle('explication refermée', g.locator('#gl-f').count() == 0); g.evaluate("document.getElementById('essai').remove()")
 
+    # --- une grille de cadence par objectif
+    gr = g.evaluate("()=>{const d=plan.delta,c=plan.cadCote;plan.delta=[0,0,0,0,0,0,0];plan.cadCote={v:{3:80},non:{},revu:1};const m=t=>grille(t).map(centre),o={endu:m('endu'),fluide:m('fluide'),climb:m('climb'),force:m('force')};plan.delta=d;plan.cadCote=c;return o}")
+    print('      grilles :', gr)
+    controle('grilles : quatre objectifs distincts', len({str(v) for v in gr.values()}) == 4 and all(gr['force'][i] + 5 <= gr['endu'][i] <= gr['fluide'][i] for i in range(7)), gr)
+    controle('grilles : la cadence ne remonte jamais avec la pente', all(v[i] >= v[i+1] for v in gr.values() for i in range(6)), gr)
+    controle('objectif reconnu selon la séance', g.evaluate("""[{type:'climb',name:'x',blocs:{kind:'force'}},{type:'endu',name:'x',blocs:{kind:'cadence'}},{type:'endu',name:'Endurance : cadence sur le plat'},{type:'climb',name:'Montées (VAM) : vélocité en côte'},{type:'climb',name:'Montées',blocs:{kind:'cotes'}},{type:'long',name:'Sortie longue : régulière'}].map(objectifDe)""") == ['force', 'fluide', 'fluide', 'fluide', 'climb', 'endu'])
+    f = g.evaluate("""async()=>{await openRide(true);const pts=[];for(let d=0;d<=3000;d+=10)pts.push([(45+d/111195)*RAD,1*RAD,100+d*.06,d]);const dit=[],ds=synth;synth=t=>dit.push(t);const T=Date.now();R.route={...R.route,pts};R.last=100;R.t0=T-20*6e4;R.drink=1e9;R.eat=1e9;R.off=false;
+      for(let i=0;i<10;i++)R.track.push([pts[100][0],pts[100][1],160,950+i*5,T-(10-i)*1000]);R.bloc={kind:'force',phase:'effort',n:4,i:1,on:120,off:180,m:{hr:[],cad:[],dist:900,alt:155},deb:T-60000,fin:T+6e4,reps:[]};R.effSens=-1;R.effHors=T-7000;sensors.cad=52;sensors.cadAt=T;const av=String(MODELES.force.cad);tick();
+      const o=[document.getElementById('r-target').textContent,dit.filter(t=>/Cadence/.test(t)),String(MODELES.force.cad)===av,grille('force')[3]];synth=ds;stopRide();return o}""")
+    controle('force : cible basse selon la pente, et alerte si trop lent', f[0] == f[3] and len(f[1]) == 1 and 'trop basse' in f[1][0] and f[2], f)
+    controle('force : fiche et apprentissage non faussés', g.evaluate("()=>{const r=rides.find(r=>r.c?.[1]?.ct)||rides.at(-1),v=plan.blocs;plan.blocs={[jour(r)]:{kind:'force',n:1,reps:[]}};const m=fiMesures(r,[r])[6];plan.blocs=v;return m}") is None)
+
     # --- préparation des montées : 1 km plat, 800 m à 6 %, 1 km plat ; position avancée à vitesse constante
     MONTEE = """async(o)=>{await openRide(true);const pts=[];for(let d=0;d<=2800;d+=10)pts.push([(45+d/111195)*RAD,1*RAD,d<1000?100:d<1800?100+(d-1000)*.06:148,d]);
       const dit=[],ds=synth,dp=parle,vraiNow=Date.now;let T=vraiNow();Date.now=()=>T;synth=t=>dit.push([Math.round(pos),t]);parle=t=>dit.push([Math.round(pos),t]);let pos=o.de,cible='';

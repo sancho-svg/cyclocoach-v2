@@ -7,6 +7,7 @@
 
 4. GitHub relance ce contrôle à chaque publication (onglet Actions), après la mise en ligne : il prévient, il ne bloque pas.
 5. Démarrage : `coach()` et `render()` ne sont lancés qu'une fois, dans le dernier `<script>`. Ne pas les rappeler à la fin de chaque couche.
+8. Mot technique affiché : toujours l'ajouter au tableau `LEX`. Calcul d'une note modifié : augmenter `FI_CALC`.
 7. Fiche coureur : `fiche()` recalcule tout depuis `rides` ; les notes ne sont jamais enregistrées. `plan.prov` garde les sorties mesurées par le téléphone tant que leur FIT n'est pas importé.
 6. Zones et plafonds cardio : tout part de `seuil()`.
 

@@ -179,8 +179,21 @@ with sync_playwright() as p:
     controle('fiche : recalcul identique', a['meme'])
     g.evaluate("delete plan.ficheVue;ouvrirFiche()"); g.wait_for_timeout(300)
     controle('fiche affichée avec ses 8 notes', g.locator('#fiche .fi-r').count() == 8 and 'NaN' not in g.inner_text('#fiche') and 'undefined' not in g.inner_text('#fiche'), g.inner_text('#fiche')[:300])
-    g.fill('#fi-pre', 'Essai <b>'); g.fill('#fi-an', '1970'); g.click('#fi-ok')
-    controle('identité enregistrée sans risque', 'Essai <b>' in g.inner_text('#fiche h1') and g.evaluate("plan.ident.an") == 1970)
+    g.fill('#fi-pre', 'Essai <b>'); d = datetime.date.today(); g.fill('#fi-an', f'{d.year-50}-12-31'); g.click('#fi-ok')
+    controle('identité enregistrée sans risque', 'Essai <b>' in g.inner_text('#fiche h1') and (f'{50 if (d.month, d.day) == (12, 31) else 49} ans') in g.inner_text('#fiche'), g.inner_text('#fiche')[:120])
+
+    # --- un seul verdict, et chaque mot technique expliqué
+    controle('un seul verdict par sortie', g.locator('#fi-verdict').count() == 1 and g.locator('.fi-t').count() == 0)
+    controle('objectif atteint par recalcul non validé', g.evaluate("()=>{plan.objFiche={k:4,de:10,vers:12,fin:'2099-01-01',ok:'2020-01-01',calc:1};fiObjectif();return plan.objFiche?.calc!==1||!fiObjectif()}"))
+    g.evaluate("view('r')"); g.wait_for_timeout(300)
+    controle('séances toutes expliquées dans le lexique', g.evaluate("Object.values(MODELES).every(m=>LEX_RE.test(m.nom)||m.nom==='Côtes')"))
+    avant = g.evaluate("document.getElementById('coach').textContent"); g.evaluate("gloser(document.getElementById('coach'));gloser(document.getElementById('coach'))")
+    controle('lexique : le texte reste identique', g.evaluate("document.getElementById('coach').textContent") == avant)
+    g.evaluate("()=>{const d=document.createElement('div');d.className='card2';d.id='essai';d.innerHTML='<p>Séance de pyramide, puis trente-trente près du seuil. Encore la pyramide. Il fit un fichier FIT.</p>';document.body.append(d);gloser(d)}")
+    controle('mots techniques repérés une fois par carte', g.evaluate("[...document.querySelectorAll('#essai .gl')].map(x=>x.textContent)") == ['pyramide', 'trente-trente', 'seuil', 'FIT'])
+    g.evaluate("document.querySelector('#essai .gl').click()")
+    controle('explication affichée', '1 minute, 2 minutes, 3 minutes' in g.inner_text('#gl-f')); g.click('#gl-f [data-gx]')
+    controle('explication refermée', g.locator('#gl-f').count() == 0); g.evaluate("document.getElementById('essai').remove()")
 
     # --- sortie terminée au téléphone : la fiche bouge tout de suite, puis le FIT prend la place
     g.evaluate("""async()=>{await openRide(true);document.getElementById('go').click();const t0=Date.now()-1800e3;R.t0=t0;R.track=[];let d=0,a=100;

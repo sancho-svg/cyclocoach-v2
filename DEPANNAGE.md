@@ -18,6 +18,7 @@
 | `index.html` | toute l'application (couches `<script>` successives : une fonction redéfinie plus bas remplace la précédente) |
 | `sw.js` | fonctionnement sans réseau |
 | `vendor/` | Leaflet 1.9.4 (affichage de la carte) |
+| `coureur.jpg` | portrait par défaut de la fiche coureur, tiré de l'icône |
 | `aide-cle.html` | créer la clé de sauvegarde |
 
 ## En cas de panne

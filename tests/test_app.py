@@ -250,6 +250,8 @@ with sync_playwright() as p:
     controle('le FIT remplace la mesure du téléphone, sans doublon', g.evaluate("fiche().sorties") == n and g.evaluate("!fiche().E.at(-1).r.prov"), [n, g.evaluate("fiche().sorties")])
     g.wait_for_timeout(6000)
     controle('fiche ouverte après import du FIT', g.is_visible('#fiche'))
+    g.wait_for_timeout(500); controle('portrait de la fiche affiché', g.evaluate("fiPhoto?true:document.querySelector('#fi-im img').naturalWidth>100"))
+    if os.environ.get('CAPTURE'): g.screenshot(path=os.environ['CAPTURE'].replace('.png', '-portrait.png'))
     controle('retransmission retirée', g.locator('[data-tv]').count() == 0 and not os.path.exists(os.path.join(RACINE, 'commentateur.html')))
 
     controle('aucune erreur pendant tout le contrôle', not erreurs, erreurs)

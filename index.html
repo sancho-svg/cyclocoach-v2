@@ -294,7 +294,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 114</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 115</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -2359,7 +2359,8 @@ function fiObjectif(){const F=fiche(),e=F.E.at(-1);if(!e)return null;let o=plan.
 const choisirType105=choisirType;
 choisirType=recents=>{let k=null,o=null;try{o=fiObjectif();k=o&&!o.ok&&FI[o.k].seance}catch(e){}
  return k&&!recents.slice(-4).includes(k)?{kind:k,pourquoi:`l’objectif de ta fiche est « ${FI[o.k].n} »`}:choisirType105(recents)};
-const FI_DESSIN='<svg viewBox="0 0 126 158" role="img" aria-label="Dessin d’un cycliste"><rect width="126" height="158" fill="#0d4635"/><circle cx="63" cy="70" r="58" fill="#1b7a5c"/><path d="M8 158c2-34 22-46 55-46s53 12 55 46z" fill="#ff7a1a"/><path d="M50 98h26v18c-7 9-19 9-26 0z" fill="#c98e68"/><path d="M52 113l11 11 11-11 5 5-16 15-16-15z" fill="#fff"/><ellipse cx="63" cy="75" rx="24" ry="30" fill="#e0a37c"/><path d="M34 64c-1-28 12-42 29-42s30 14 29 42c-18-8-40-8-58 0z" fill="#f4fbf8"/><path d="M45 56c1-14 5-23 9-28M63 53V24M81 56c-1-14-5-23-9-28" stroke="#17614a" stroke-width="4.5" fill="none" stroke-linecap="round"/><path d="M39 70c8-5 40-5 48 0-1 12-7 14-13 14-7 0-8-7-11-7s-4 7-11 7c-6 0-12-2-13-14z" fill="#10232b"/><path d="M54 95c6 4 12 4 18 0" stroke="#8c4f33" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
+/* portrait tiré de l'icône de l'application ; remplacé par la photo du cycliste s'il en met une */
+const FI_DESSIN='<img src="coureur.jpg" alt="Portrait d’un cycliste brun, légèrement barbu">';
 let fiPhoto='';const fiOuverts=new Set();let fiCompare=6,fiAnime=false;
 const FL_FI={up:['#4ade80','En progrès','M29 6L52 32H38V52H20V32H6Z'],st:['#5db8ff','Tu stagnes','M52 29L28 6V20H6V38H28V52Z'],dn:['#ff5c4d','En baisse','M29 52L52 26H38V6H20V26H6Z']};
 function fiCourbe(k,E){const h=E.map(e=>e.v[k]).filter(x=>x!==null);if(h.length<2)return'';const a=Math.min(...h)-1,b=Math.max(...h)+1,p=h.map((v,i)=>`${(6+i/(h.length-1)*298).toFixed(1)},${(66-(v-a)/(b-a)*56).toFixed(1)}`);

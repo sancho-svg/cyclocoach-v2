@@ -39,6 +39,8 @@ def gpx_fictif():
     f.close(); return f.name
 
 FAUX_GITHUB = """()=>{const vrai=window.fetch;window.DIST={f:null,puts:0,fits:{}};window.fetch=async(u,o={})=>{u=String(u);
+ if(u.includes('open-meteo.com')&&u.includes('timeformat=unixtime')){const q=new URL(u).searchParams,a=Date.parse(q.get('start_date'))/1000,b=Date.parse(q.get('end_date'))/1000+86400,t=[];for(let x=a;x<b;x+=3600)t.push(x);
+  return{ok:true,status:200,json:async()=>({hourly:{time:t,temperature_2m:t.map(()=>4),wind_speed_10m:t.map(()=>5),wind_direction_10m:t.map((_,i)=>i%2?350:10),surface_pressure:t.map(()=>1013)}})}}
  if(u.includes('overpass-api.de')){window.OVER=(window.OVER||0)+1;const c=[45,1],E=[{type:'node',lat:45.001,lon:1.001,tags:{place:'village',name:'Village-Fictif'}}];
   for(let i=0;i<300;i++)E.push({type:'way',tags:{highway:i%5?'tertiary':'primary',name:'Rue '+i},geometry:[0,1,2].map(k=>({lat:45+i*.001-.15+k*.0004,lon:1+k*.001}))});
   return{ok:true,status:200,json:async()=>({elements:E})}}
@@ -166,6 +168,14 @@ with sync_playwright() as p:
       return{base:f(50000,25/3.6,0),vite:f(50000,30/3.6,0),lent:f(50000,20/3.6,0),cote:f(50000,25/3.6,500,.05,12/3.6)}}"""
     t = g.evaluate(TRAV); print('      km de plat équivalents', {k: round(v, 1) for k, v in t.items()})
     controle('endurance : distance, dénivelé et durée comptent ensemble', abs(t['base'] - 50) < .1 and t['lent'] < 50 < t['vite'] and 75 < t['cote'] < 90, t)
+    VENT = """()=>{const cap=k=>Array.from({length:16},(_,i)=>i===k?[1000,7000]:[0,0]),c=[0,{t:1000,d:7000}],f=(k,w)=>fiPlat({c,cap:cap(k)},w),d=fiPlat({c},null);
+      return{sans:d,calme:f(0,[20,0,0,1013]),face:f(0,[20,5,0,1013]),dos:f(8,[20,5,0,1013]),cote:f(4,[20,5,0,1013]),froid:f(0,[0,0,0,1013])}}"""
+    t = g.evaluate(VENT)
+    controle('plat : vent de face, de dos et froid dans le bon sens', abs(t['sans'] - t['calme']) < .01 and t['face'] > t['calme'] * 1.2 and t['dos'] < t['calme'] * .85 and abs(t['cote'] - t['calme']) < .01 and t['froid'] > t['calme'], t)
+    g.evaluate("Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true})")
+    g.evaluate("async()=>{while(meteoEnCours)await new Promise(r=>setTimeout(r,100));plan.meteo={};await meteoSorties()}")
+    m = g.evaluate("[rides.filter(r=>r.cap).map(r=>[plan.meteo[r.start],r.cap[0][0]]),fiche().E.at(-1).w[2]]")
+    controle('météo retrouvée pour la sortie, direction moyennée correctement', m[0] and m[0][0][0][0] == 4 and 4.8 < m[0][0][0][1] < 5 and (m[0][0][0][2] < 12 or m[0][0][0][2] > 348), m)
     controle('fiche : recalcul identique', a['meme'])
     g.evaluate("delete plan.ficheVue;ouvrirFiche()"); g.wait_for_timeout(300)
     controle('fiche affichée avec ses 8 notes', g.locator('#fiche .fi-r').count() == 8 and 'NaN' not in g.inner_text('#fiche') and 'undefined' not in g.inner_text('#fiche'), g.inner_text('#fiche')[:300])

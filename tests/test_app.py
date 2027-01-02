@@ -121,6 +121,13 @@ with sync_playwright() as p:
     controle('FIT importé', g.evaluate("(t)=>rides.some(r=>r.start===t&&Math.round(r.dist)>20000&&r.cl.length>0)", t0))
     z = g.evaluate("(t)=>tempsZones(rides.find(r=>r.start===t))", t0)
     controle('zones cardiaques calées sur le seuil', z and z[0] > 1500 and z[2] > 1500 and z[3] == 0, z)
+    o = g.evaluate("""()=>{const V=Date,t=+new V('2027-01-04T07:00:00'),R0=rides.slice(),P=plan,H=new Set();window.Date=class extends V{constructor(...a){a.length?super(...a):super(t)}static now(){return t}};
+      const f=(j,h)=>rides.push({start:+new V(j+'T09:00:00')/1000,dist:h*24000,time:h*3600,gain:h*200,hr:130*h*3600,ht:h*3600,cad:88*h*3600,ct:h*3600,indoor:false,z:[0,0,0,0,0],c:R0.find(r=>r.c)?.c||[]});
+      const lire=()=>{const l=sessions().filter(s=>s.key<'2027-01-11');return{h:l.filter(s=>s.km).map(s=>(s.km[0]+s.km[1])/2/24),n:l.filter(s=>s.km).length,noms:l.filter(s=>s.km).map(s=>s.name),repos:l.filter(s=>/son compte/.test(s.rest||'')).length}};
+      try{rides.length=0;['2026-12-15','2026-12-17','2026-12-22','2026-12-24','2026-12-29','2026-12-31'].forEach(j=>f(j,2.5));plan={...P,event:null,dispo:{'2027-01-04':5,'2027-01-06':5,'2027-01-08':5,'2027-01-09':5,'2027-01-10':5}};const a=lire();f('2027-01-04',3.3);return{a,b:lire()}}finally{window.Date=V;rides.length=0;rides.push(...R0);plan=P}}""")
+    tot = sum(o['a']['h'])
+    controle('semaine allégée : vraiment plus légère, même avec beaucoup d’heures disponibles', 2.5 < tot < 3.7 and 1 <= o['a']['n'] <= 3 and all('allégée' in n for n in o['a']['noms']), o)
+    controle('semaine allégée : une longue sortie déjà faite met le reste au repos', o['b']['n'] == 0 and o['b']['repos'] >= 1, o)
     controle('changer le seuil change les zones et les plafonds', g.evaluate("""(t)=>{const a=HRMAX.endu;plan.coros={seuil:148};caler();const z=tempsZones(rides.find(r=>r.start===t)),b=(sessions(),HRMAX.endu);delete plan.coros;caler();sessions();return z[3]>1500&&b<a&&HRMAX.endu===a}""", t0))
 
     # --- copie des FIT dans le dépôt privé (faux), puis téléphone vidé et récupération

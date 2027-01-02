@@ -238,7 +238,7 @@ function sessions(){
   let type='';
   const wk=numS(d),light=wk%4===3&&moyS(wk)>0&&!ev;let part=0;
   if(light&&h){const reste=.65*moyS(wk)-totalS(wk);let libres=0;for(let j=i;j<14;j++){const e=new Date(+today+j*DAY);if(numS(e)!==wk)break;if(+plan.dispo[iso(e)]>0)libres++}
-   const n=Math.min(Math.max(0,3-(nbS[wk]||0)),libres,Math.max(1,Math.floor(reste/.9)));part=n>0&&reste>=.5?Math.min(h,reste/n):0}
+   const n=Math.min(Math.max(0,3-(nbS[wk]||0)),libres,Math.max(1,Math.floor(reste/.9)));part=n>0&&reste>=.5?Math.min(h,1.5,reste/n):0}
   if(h&&run<2&&count<4&&recent<300&&!(light&&!part)){
    if(recent>180||prev==='climb'||prev==='long')type=recent>220?'easy':'endu';
    else type=obj==='bike'?'long':obj==='endu'?'endu':'climb';
@@ -257,7 +257,7 @@ function sessions(){
   const max={climb:long*1.1,endu:long*1.15,long:long*1.25,easy:1.5}[type],t=Math.min(h,Math.max(1,max))*(tired?.8:1);
   const duree=light?part:Math.min(h,t*(Number(plan.vol)||1)),km=v*duree*(type==='climb'?.93:1),m={climb:11,endu:8,long:8,easy:4}[type];
   prevuS[wk]=(prevuS[wk]||0)+duree;nbS[wk]=(nbS[wk]||0)+1;
-  const s={key,d,type,km:[Math.round(km*.9),Math.round(km*1.1)],up:type==='easy'?[0,Math.round(km*6)]:[Math.round(km*m*.8),Math.round(km*m*1.2)]};
+  const s={key,d,type,km:[Math.round(km*.9),Math.round(km*(light?1.3:1.1))],up:type==='easy'?[0,Math.round(km*(light?12:6))]:[Math.round(km*m*(light?.6:.8)),Math.round(km*m*(light?1.5:1.2))]};
   s.cad=(plan.fige||autoGrid(st).map((c,i)=>Math.min(92,Math.max(70,c+(Number(plan.delta?.[i])||0))))).map((c,i)=>{const b=c+(type==='climb'&&i>1?1:0);return`${b-3}-${b+3}`});
   s.name={climb:'Montées (VAM)',endu:'Endurance',long:'Sortie longue',easy:'Récupération'}[type];
   const vs=VAR[type],va=vs[(wk+count)%(light?1:vs.length)];s.name=light?`${type==='easy'?'Récupération':'Endurance'} : souple (semaine allégée)`:`${PREFIX[type]} : ${va[0]}`;s.steps=light?`Semaine allégée : reste facile, sans forcer. Environ ${dur(.65*moyS(wk)*3600)} de vélo au total cette semaine, contre ${dur(moyS(wk)*3600)} en moyenne les 3 précédentes : c’est pendant ces jours plus légers que ton corps assimile le travail. Inutile de remplir toutes tes heures disponibles.`:va[1];
@@ -303,7 +303,7 @@ function coach(){
  $('coach').innerHTML=`${goalCard()}
  <details id="dis"${Object.keys(plan.dispo).length?'':' open'}><summary>Mes disponibilités</summary>${days.map(d=>{const k=iso(d);return`<p>${lab(d)} <select data-day="${k}">${[0,1,1.5,2,2.5,3,4,5,6,8].map(h=>`<option value="${h}"${(+plan.dispo[k]||0)===h?' selected':''}>${h?h+' h':'non'}</option>`).join('')}</select></p>`}).join('')}<button id="ok">Voir mon planning</button></details>
  <h2>Planning sur 14 jours</h2>${!list?'<p>Importe des sorties récentes pour obtenir des séances.</p>':list.map(s=>s.renfo?renfo(s,lab(s.d)):s.rest?`<p><b>${lab(s.d)}</b><br>${s.rest}</p>`:`<details data-k="${s.key}"${gpxMsg[s.key]?' open':''}><summary><b>${lab(s.d)}</b> : ${s.name}, ${s.km[0]}-${s.km[1]} km, ${s.up[0]}-${s.up[1]} m</summary><p>${s.why}</p><p>Cardio : ${s.hr}<br>${s.tech}<br>Descente : sécurité d’abord, aucune cadence imposée.</p>${table(['Pente','Cadence'],[['Plat',s.cad[0]],...s.cad.map((c,i)=>[CL[i+1],c]).slice(1)])}<p><label class="btn">Vérifier un GPX<input type="file" data-gpx="${s.key}"></label></p><p role="status">${gpxMsg[s.key]||''}</p></details>`).join('')}
- <p class="m">Version 117</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
+ <p class="m">Version 118</p><p class="m">Douleur à la poitrine, malaise ou essoufflement anormal : arrête-toi et appelle le 15.</p>`}
 $('coach').onchange=async e=>{const t=e.target;
  if(t.id==='obj'){plan.obj=t.value;gpxMsg={};savePlan();coach()}
  else if(t.dataset.day){plan.dispo[t.dataset.day]=+t.value;gpxMsg={};savePlan()}
@@ -1535,9 +1535,12 @@ const milieuDe=b=>(b[0]+b[1])/2;
 /* deux sorties sur le même tracé : presque tous les points de l'une sont près de l'autre */
 function memeTrace(a,b){const P=x=>x.pts.filter((q,i)=>!(i%Math.ceil(x.pts.length/60)));const B=b.pts.filter((q,i)=>!(i%Math.ceil(b.pts.length/600)));
  return P(a).filter(q=>B.some(w=>metres(q,w)<200)).length/P(a).length>.75}
-async function chercher(s){const km=milieuDe(s.km),up=milieuDe(s.up);
+/* point de départ habituel : médiane des départs des 20 dernières sorties ; les sorties faites en déplacement ne sont pas proposées */
+function departHabituel(){const l=rides.filter(r=>!r.indoor&&r.tr?.length>3).slice(-20);if(l.length<3)return null;const m=i=>l.map(r=>r.tr[i]/1e4).sort((a,b)=>a-b)[l.length>>1];return[m(0),m(1)]}
+const loinDe=(r,h)=>!!h&&r.tr?.length>1&&Math.hypot(r.tr[0]/1e4-h[0],(r.tr[1]/1e4-h[1])*Math.cos(h[0]*RAD))*111>15;
+async function chercher(s){const maison=departHabituel(),km=milieuDe(s.km),up=milieuDe(s.up);
  const ecart=(k,u)=>Math.abs(k-km)/km+.6*Math.abs(u-up)/Math.max(150,up);
- const cand=rides.filter(r=>!r.indoor&&r.dist/1000>=s.km[0]*.85&&r.dist/1000<=s.km[1]*1.15).sort((a,b)=>ecart(a.dist/1000,a.gain)-ecart(b.dist/1000,b.gain)).slice(0,60);
+ const cand=rides.filter(r=>!r.indoor&&!loinDe(r,maison)&&r.dist/1000>=s.km[0]*.85&&r.dist/1000<=s.km[1]*1.15).sort((a,b)=>ecart(a.dist/1000,a.gain)-ecart(b.dist/1000,b.gain)).slice(0,60);
  const bons=[],proches=[];
  for(const r of cand){const p=await parcoursDe(r);if(!p)continue;const g=p.g,ok=judge(s,g).includes('parcours validé');
   const boucle=metres(g.pts[0],g.pts.at(-1))<1500,o={r,g,ok,boucle,note:ecart(g.km,g.up)+(boucle?0:.3)};
@@ -1828,6 +1831,7 @@ tick=function(){const b=R?.bloc,M=b&&MODELES[b.kind],av=b?.phase;
 
 /* --- écran Séance --- */
 let ouvertK=null;
+$('coach').addEventListener('click',e=>{const k=e.target.closest('[data-vp]')?.dataset.vp;if(!k)return;const b=$('coach').querySelector(`[data-proposer="${k}"]`),p=b?.closest('p');if(!b)return;const D=b.closest('details[data-k]');if(D)D.open=true;if(!b.hidden)b.click();(p.hidden||b.hidden?p.nextElementSibling:p).scrollIntoView({block:'center'})});
 $('coach').addEventListener('click',e=>{const d=e.target.closest('summary')?.parentElement;if(d?.dataset.k)ouvertK=d.open?null:d.dataset.k});
 function clarifier(){const c=$('coach'),l=sessions();if(!l)return;
  /* un seul bouton météo */
@@ -1836,7 +1840,9 @@ function clarifier(){const c=$('coach'),l=sessions();if(!l)return;
  c.querySelectorAll('.verdict.rouge').forEach(v=>{const k=v.closest('details[data-k]')?.dataset.k||l[0].key,st=ROUTES[k]?.st;
   if(plan.courte?.[k]&&st){v.className='verdict vert';v.innerHTML=`<b>✅ SÉANCE ADAPTÉE À CE PARCOURS</b>${fr(st.km,1)} km et ${fr(st.up)} m de D+ : ton effort reste le même.`;return}
   const t=v.textContent.split('À corriger : ')[1]?.split('GPX :')[0]||'';v.style.background='#a8641a';
-  v.innerHTML=`<b>⚠️ PARCOURS DIFFÉRENT DE LA SÉANCE</b>Tu peux partir avec : ton effort reste le même.<br><small>Pour la séance complète : ${esc(t)}</small><br><button data-courte="${k}" style="margin-top:6px">Adapter la séance à ce parcours</button>`});
+  const se=l.find(x=>x.key===k),trop=se?.km&&st?.km>se.km[1],leg=/allégée/.test(se?.name||'');
+  v.innerHTML=trop?`<b>⚠️ PARCOURS TROP LONG</b>${fr(st.km,1)} km, pour ${se.km[0]} à ${se.km[1]} km prévus.${leg?' Cette semaine est allégée : prends plutôt une boucle plus courte.':''}<br><small>${esc(t)}</small>`:`<b>⚠️ PARCOURS DIFFÉRENT DE LA SÉANCE</b>Tu peux partir avec : ton effort reste le même.<br><small>Pour la séance complète : ${esc(t)}</small>`;
+  v.insertAdjacentHTML('beforeend',`<br><button data-vp="${k}" style="margin-top:6px">🧭 Proposer 3 autres parcours</button>${trop&&leg?'':`<br><button data-courte="${k}" style="margin-top:6px">Adapter la séance à ce parcours</button>`}`)});
  c.querySelectorAll('summary').forEach(s=>{if(s.textContent.includes('❌ GPX refusé'))s.innerHTML=s.innerHTML.replace('❌ GPX refusé',plan.courte?.[s.parentElement.dataset.k]?'✅ adaptée':'⚠️ parcours différent')});
  /* la forme avant le départ */
  const hero=c.querySelector('.hero'),bloc=hero&&[...c.children].find(e=>e.contains(hero)),f=$('forme');
